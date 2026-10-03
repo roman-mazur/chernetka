@@ -94,9 +94,30 @@ type DefinitionFinder interface {
 	FindDefinition(loop Sender, pos content.Position)
 }
 
+// ReferencesFinder can be optionally implemented by BufferExtData to list the
+// uses of the symbol at a position of its buffer.
+type ReferencesFinder interface {
+	BufferExtData
+
+	// FindReferences looks for the uses of the symbol at pos in the
+	// background. When they're found, a ToolList is sent to the loop.
+	FindReferences(loop Sender, pos content.Position)
+}
+
+// CallersFinder can be optionally implemented by BufferExtData to list the
+// calls of the function at a position of its buffer.
+type CallersFinder interface {
+	BufferExtData
+
+	// FindCallers looks for the calls of the function at pos in the
+	// background. When they're found, a ToolList is sent to the loop.
+	FindCallers(loop Sender, pos content.Position)
+}
+
 // DiagnosticsProvider can be optionally implemented by BufferExtData to report
 // the problems found in its buffer, like compilation errors. The lines with
-// problems are marked, and the problems are counted in the status bar.
+// problems are marked, the problems are counted in the status bar, and they
+// are listed in the tool buffer with e in normal mode.
 type DiagnosticsProvider interface {
 	BufferExtData
 

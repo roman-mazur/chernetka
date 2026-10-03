@@ -291,6 +291,22 @@ func (e *Editor) goToDefinition(buf *Buffer) {
 	}
 }
 
+// findReferences lists the uses of the symbol under the cursor in the tool buffer
+// if an extension can find them.
+func (e *Editor) findReferences(buf *Buffer) {
+	if f, ok := FindExtData[ReferencesFinder](buf); ok {
+		f.FindReferences(e, buf.c())
+	}
+}
+
+// findCallers lists the calls of the function under the cursor in the tool buffer
+// if an extension can find them.
+func (e *Editor) findCallers(buf *Buffer) {
+	if f, ok := FindExtData[CallersFinder](buf); ok {
+		f.FindCallers(e, buf.c())
+	}
+}
+
 func (e *Editor) handleKey(k input.Key) (quit bool) {
 	buf := e.Top()
 	// Any key may edit the buffer: the extensions are notified about it once.
@@ -437,6 +453,20 @@ func (e *Editor) handleKey(k input.Key) (quit bool) {
 			if fired := e.maybeEngage(buf); fired {
 				return false
 			}
+		// Code navigation: the definition, the references and the callers of the
+		// symbol under the cursor, and the problems found in the open files.
+		case input.Rune('d'):
+			e.goToDefinition(buf)
+			return false
+		case input.Rune('r'):
+			e.findReferences(buf)
+			return false
+		case input.Rune('c'):
+			e.findCallers(buf)
+			return false
+		case input.Rune('e'):
+			e.showProblems()
+			return false
 		}
 		quit = reviewInput(buf, k, &e.rPrefs)
 		return
