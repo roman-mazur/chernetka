@@ -9,14 +9,14 @@ import (
 	"rmazur.io/chernetka/internal/vt/tmux"
 )
 
-// openMainEditor launches the main editor process in a new tmux pane.
-// The main editor uses root as its project directory.
-func openMainEditor(root, path string) error {
+// openMainEditor launches the main editor process in a new tmux pane
+// with the arguments of che, see mainEditorArgs.
+func openMainEditor(args []string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	return runInNewPane("right", exe, "-root", root, path)
+	return runInNewPane("right", append([]string{exe}, args...)...)
 }
 
 // launchImageViewer launches che-img in a new tmux pane below.

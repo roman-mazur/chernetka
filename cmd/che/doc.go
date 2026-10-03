@@ -2,7 +2,7 @@
 //
 // Usage:
 //
-//	che [-root dir] [file]
+//	che [-root dir] [-at line:col] [file]
 //	some-command | che
 //	che -exeproxy purpose
 //
@@ -16,7 +16,8 @@
 // The main editor opened this way searches files (see Quick open) in the same directory.
 //
 // The -root flag sets the project directory to search files in. It defaults to the
-// opened directory or the working one.
+// opened directory or the working one. The -at flag moves the cursor to the 1-based line
+// and byte column (optional) of the opened file.
 //
 // With -exeproxy purpose, che does not edit: it runs the commands the editors of the terminal tab
 // send for the purpose in the terminal pane it is started in: the Go tests and programs of the line
@@ -252,6 +253,12 @@
 // a new search cancels the running one. Like with quick open, the files ignored by git are
 // not searched, nor are binary files and files larger than 4 MB. The unsaved changes of
 // the open files are searched instead of the files' content.
+//
+// In the directory browser, Ctrl+G searches the browsed directory, and going to a match
+// opens its file in the main editor of the terminal tab at the match, starting the main
+// editor if needed. The list keeps the keyboard focus then: the main editor is in another
+// pane, and Enter on the next item shows it there too. The main editor saves its changes
+// when it loses the focus, so its unsaved changes are searched as well.
 //
 // # Command mode
 //

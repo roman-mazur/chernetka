@@ -11,10 +11,14 @@ import (
 	"rmazur.io/chernetka/internal/vt/tabscope"
 )
 
-// openMainEditor interacts with the terminal to launch the main editor process in a new pane.
-// The main editor uses root as its project directory.
-func openMainEditor(root, path string) error {
-	return runInNewPane("right", fmt.Sprintf("%s -root %s %s", shellQuote(os.Args[0]), shellQuote(root), shellQuote(path)))
+// openMainEditor interacts with the terminal to launch the main editor process in a new pane
+// with the arguments of che, see mainEditorArgs.
+func openMainEditor(args []string) error {
+	words := []string{shellQuote(os.Args[0])}
+	for _, a := range args {
+		words = append(words, shellQuote(a))
+	}
+	return runInNewPane("right", strings.Join(words, " "))
 }
 
 // launchImageViewer interacts with the terminal to launch che-img in a new pane below.
