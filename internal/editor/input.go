@@ -375,6 +375,13 @@ func (e *Editor) handleKey(k input.Key) (quit bool) {
 			return false
 		}
 
+	// Search the project files.
+	case input.Ctrl('g'):
+		if !prompting[*grepPrompt](e) {
+			e.startProjectSearch(buf)
+		}
+		return false
+
 	// Show the changes of the current file.
 	case input.Ctrl('d'):
 		e.showDiff(buf)

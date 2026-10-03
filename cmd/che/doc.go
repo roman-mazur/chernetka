@@ -83,6 +83,7 @@
 //	Ctrl+O   quick open a file or switch to a buffer (in any mode)
 //	Ctrl+N   create a new file (in any mode, see New files)
 //	Ctrl+F   search (in any mode)
+//	Ctrl+G   search the project files (in any mode, see Project search)
 //	Ctrl+L   open the command line to go to a line with :N (in any mode)
 //	Ctrl+D   save the current file and show its git diff in a terminal pane on the right (in any mode);
 //	         the pane is opened once and reused for the next diff, like the pane of the Go line actions
@@ -238,6 +239,20 @@
 // whole match, \1..\9 are the groups, \n and \t are a new line and a tab, and
 // \/ is a slash (in the pattern too).
 //
+// # Project search
+//
+// Ctrl+G opens the command line to type a regular expression (Go syntax) to search for
+// in the project directory. The case is ignored unless the pattern has an upper-case
+// letter (an escape like \S does not count), the command line says "ignoring case" then.
+// ↑ recalls the last searched pattern.
+//
+// Enter starts the search in the background, and the matches are shown in the tool buffer
+// as they are found, one item per matching line going to the first match on it. The title
+// counts the matches and the files with them. The search stops after the first 1000 matches;
+// a new search cancels the running one. Like with quick open, the files ignored by git are
+// not searched, nor are binary files and files larger than 4 MB. The unsaved changes of
+// the open files are searched instead of the files' content.
+//
 // # Command mode
 //
 // Entered by pressing : in review mode. Type a command and press Enter to run it.
@@ -252,6 +267,7 @@
 //	:pbcopy  copy the selected text to the clipboard (also :pbcut and :pbpaste)
 //	:e query quick open a file (see below)
 //	:n path  create a new file (see below)
+//	:grep p  search the project files for the pattern p (see Project search)
 //	:N       go to line N
 //	Esc      cancel
 //

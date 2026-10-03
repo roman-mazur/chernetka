@@ -41,7 +41,14 @@ func (p *exPrompt) changed(e *Editor) {
 	}
 }
 
-func (p *exPrompt) submit(e *Editor) (quit bool) { return runExCommand(p.c.buf, p.c.text, &e.rPrefs) }
+// submit runs the command. ":grep pattern" searches the project, see searchProject.
+func (p *exPrompt) submit(e *Editor) (quit bool) {
+	if pattern, ok := strings.CutPrefix(p.c.text, grepPrefix); ok {
+		e.searchProject(pattern)
+		return false
+	}
+	return runExCommand(p.c.buf, p.c.text, &e.rPrefs)
+}
 
 func (p *exPrompt) cancel(*Editor) {}
 

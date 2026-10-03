@@ -16,6 +16,7 @@ func (e *Editor) Run(t vt.Terminal) {
 	defer func() {
 		e.Logf("session done %s", time.Since(start))
 		close(e.loopDone())
+		e.stopProjectSearch()
 		for _, ext := range e.x {
 			if c, ok := ext.(io.Closer); ok {
 				_ = c.Close()

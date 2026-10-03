@@ -80,6 +80,16 @@ func (e *Editor) showTool(tl *ToolList) {
 	}
 }
 
+// refreshTool shows the updated items of the list like showTool, but the tool buffer
+// stays closed if the user closed it: the list is shown again with Ctrl+J.
+func (e *Editor) refreshTool(tl *ToolList) {
+	closed := e.toolBuf == nil
+	e.showTool(tl)
+	if closed {
+		e.toolBuf = nil
+	}
+}
+
 // firstLocation returns the index of the first item with a location, or 0 if there's none.
 func firstLocation(items []ToolItem) int {
 	for i := range items {

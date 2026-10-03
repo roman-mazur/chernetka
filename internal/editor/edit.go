@@ -57,6 +57,7 @@ type Editor struct {
 	status  StatusBar // shown below the top buffer
 	toolBuf *Buffer   // buffer used by tooling, e.g. to visualize search results, nil if it's not shown
 	tool    toolView  // the state of the tool buffer
+	grep    projectSearch
 
 	lState layoutState
 	nav    navigation.History
