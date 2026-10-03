@@ -67,6 +67,9 @@
 //	x        delete the character under the cursor, or the selected text
 //	Delete   the same as x
 //	y        copy the selected text to the clipboard
+//	v        expand the selection to the enclosing code structure (see below)
+//	V        shrink the selection back to what v or Ctrl+W expanded last
+//	Ctrl+W   expand the selection like v (in any mode)
 //	+ / =    increase tab width
 //	-        decrease tab width
 //	:        enter command mode
@@ -132,6 +135,20 @@
 //	← → ↑ ↓   move the cursor without leaving insert mode
 //	Ctrl+R     re-run the last engaged line action
 //	Ctrl+/     comment out the line or the selected lines, or uncomment them
+//	Ctrl+W     expand the selection to the enclosing code structure; typing replaces it
+//
+// # Structure selection
+//
+// v and Ctrl+W select the word at the cursor, then each press selects the
+// enclosing element: the syntax nodes in the languages highlighted with a
+// tree-sitter grammar (all but Markdown, Dockerfiles, and git files), for example an
+// identifier, the call it's in, the statement, the block, and the function.
+// In other files, the elements are the word, the contents of the enclosing
+// brackets or quotes, the same with the brackets, the line, the paragraph
+// (separated by blank lines), and the whole document. The cursor moves to the
+// end of the selection, which can be copied, cut, deleted, or typed over.
+// V shrinks it back step by step until another change of the selection or
+// the cursor.
 //
 // # Code suggestions
 //
