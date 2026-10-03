@@ -82,7 +82,7 @@ func TestRelMove_Dx(t *testing.T) {
 func TestRelMove_Dy_StopsAtClusterStart(t *testing.T) {
 	buf := &Buffer{
 		Content: &content.FullText{content.TextLine("abcdef"), content.TextLine(testMermaid + "z")},
-		_c:      content.Position{Col: 3},
+		_c:      content.Position{Col: 1}, // The screen column within the wide emoji below.
 		w:       80,
 		h:       10,
 	}
@@ -509,4 +509,40 @@ func TestMoveHome(t *testing.T) {
 		buf := &Buffer{Content: &content.FullText{}}
 		MoveHome.DoOnBuffer(buf, RenderPrefs{}) // Must not panic.
 	})
+}
+
+func TestRelMove_KeepsScreenColumn(t *testing.T) {
+	buf := &Buffer{Content: &content.FullText{
+		content.TextLine("\t\tx = 1"),
+		content.TextLine("        y = 2"),
+		content.TextLine("ab"),
+		content.TextLine("\tпривіт z"),
+		content.TextLine("  \t\tw"), // The tabs take the columns 2-5 and 6-9.
+	}}
+	prefs := RenderPrefs{TabSize: 4}
+	buf.updateCursor(content.Position{Col: 2}) // "x" at the screen column 8.
+
+	steps := []struct {
+		dy   int
+		want content.Position
+	}{
+		{1, content.Position{Line: 1, Col: 8}},  // "y" past the spaces.
+		{1, content.Position{Line: 2, Col: 2}},  // The line is too short: its end.
+		{1, content.Position{Line: 3, Col: 9}},  // The column is kept: "і" after the multibyte letters.
+		{1, content.Position{Line: 4, Col: 3}},  // Within a tab: the tab itself.
+		{-4, content.Position{Line: 0, Col: 2}}, // Back to "x".
+	}
+	for i, s := range steps {
+		RelMove{Dy: s.dy}.DoOnBuffer(buf, prefs)
+		if buf.c() != s.want {
+			t.Fatalf("step %d: cursor at %s, want %s", i, buf.c(), s.want)
+		}
+	}
+
+	// A horizontal move sets a new column.
+	RelMove{Dx: 1}.DoOnBuffer(buf, prefs)
+	RelMove{Dy: 2}.DoOnBuffer(buf, prefs)
+	if want := (content.Position{Line: 2, Col: 2}); buf.c() != want {
+		t.Errorf("cursor at %s, want %s", buf.c(), want)
+	}
 }

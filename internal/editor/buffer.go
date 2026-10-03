@@ -27,12 +27,18 @@ type Buffer struct {
 	dirty      bool // if buffer content is different from the source file
 	noKeyboard bool // a flag that indicates that the last input was not from the keyboard
 
-	_c     content.Position // cursor position, use updateCursor() and c()
-	offset int              // first visible row (scroll)
-	reveal bool             // scroll the cursor line to the upper part of the screen on the next render
-	xoff   int              // first visible screen column of the text (horizontal scroll)
-	y      int              // first screen row of the area to render the content in, set by the layout
-	w, h   int              // dimensions of the area to render the content in
+	_c content.Position // cursor position, use updateCursor() and c()
+	// vertical keeps the screen column of the cursor while it moves up and down.
+	// Any other cursor update makes it stale.
+	vertical struct {
+		col   int  // the screen column to keep
+		valid bool // the last cursor update was a vertical move
+	}
+	offset int  // first visible row (scroll)
+	reveal bool // scroll the cursor line to the upper part of the screen on the next render
+	xoff   int  // first visible screen column of the text (horizontal scroll)
+	y      int  // first screen row of the area to render the content in, set by the layout
+	w, h   int  // dimensions of the area to render the content in
 
 	sel       []content.Span // selected text
 	selecting bool
@@ -111,6 +117,7 @@ func (b *Buffer) c() content.Position { return b._c }
 func (b *Buffer) updateCursor(p content.Position) {
 	b._c = p
 	b.clampPos()
+	b.vertical.valid = false
 }
 
 func (b *Buffer) clampCursor(tabSize int) {

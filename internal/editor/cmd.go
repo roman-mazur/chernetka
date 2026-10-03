@@ -27,16 +27,49 @@ type RelMove struct {
 	Dx, Dy int
 }
 
-func (r RelMove) DoOnBuffer(buf *Buffer, _ RenderPrefs) {
+func (r RelMove) DoOnBuffer(buf *Buffer, prefs RenderPrefs) {
 	if r.Dx != 0 {
 		r.moveDx(buf)
 	}
 	if r.Dy != 0 {
-		c := buf.c()
-		c.Line += r.Dy
-		buf.updateCursor(c)
+		buf.moveDy(r.Dy, prefs.TabSize)
 	}
 	buf.updateSelection()
+}
+
+// moveDy moves the cursor by dy lines keeping its screen column, which differs from the byte
+// offset with tabs and multibyte characters. The column is kept across the lines too short for it:
+// moving further returns the cursor to the column it had before the vertical moves.
+func (b *Buffer) moveDy(dy, tabSize int) {
+	lines := b.Content.Lines()
+	c := b.c()
+	if len(lines) == 0 {
+		return
+	}
+	if !b.vertical.valid {
+		b.vertical.col = runeToScreenCol(lines[c.Line].String(), c.Col, tabSize)
+	}
+	c.Line = max(0, min(c.Line+dy, len(lines)-1))
+	c.Col = screenColToRune(lines[c.Line].String(), b.vertical.col, tabSize)
+	col := b.vertical.col
+	b.updateCursor(c)
+	b.vertical.col, b.vertical.valid = col, true
+}
+
+// screenColToRune returns the byte index of the character shown at the screen column,
+// expanding tabs by tabSize and counting the columns the characters take. A column within
+// a tab or a wide character gives that character, and a column past the line end gives
+// the line length.
+func screenColToRune(line string, col, tabSize int) int {
+	x, i := 0, 0 // the screen column and the index where the cluster starts
+	for cluster, width := range symbol.Clusters(line, tabSize) {
+		if x+width > col {
+			return i
+		}
+		x += width
+		i += len(cluster)
+	}
+	return len(line)
 }
 
 func (r RelMove) moveDx(b *Buffer) {
