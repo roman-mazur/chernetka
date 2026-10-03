@@ -132,8 +132,9 @@ type LineChangesProvider interface {
 	LineChanges() []LineChange
 }
 
-// LineChange tells how a line differs from its other version. It's a LineChangeKind
-// possibly combined with the LineDeletedBelow flag.
+// LineChange tells how a line differs from its other version. It's one of the
+// kinds from LineUnchanged to LineWhitespace, possibly combined with the
+// LineDeletedBelow flag.
 type LineChange uint8
 
 const (
