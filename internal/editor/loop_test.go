@@ -21,18 +21,21 @@ func TestEditor_RenderToolBuffer(t *testing.T) {
 		mainLines[i] = content.TextLine(fmt.Sprintf("main %d", i+1))
 	}
 	e.OpenBuffer(&Buffer{Path: "a.txt", Content: &mainLines})
-	toolLines := content.FullText{content.TextLine("tool 1"), content.TextLine("tool 2"), content.TextLine("tool 3")}
-	e.toolBuf = &Buffer{Content: &toolLines}
+	items := make([]ToolItem, 10)
+	for i := range items {
+		items[i] = ToolItem{Location: Location{Path: "b.txt", Pos: content.Position{Line: i}}, Text: fmt.Sprintf("tool %d", i+1)}
+	}
+	e.showTool(&ToolList{Title: "results", Items: items})
 
 	var out bytes.Buffer
 	e.render(bufio.NewWriter(&out))
 	rows := screenRows(out.String(), 40)
 	t.Log("\n" + strings.Join(rows, "\n"))
 
-	// The screen is 80x40 in tests: 7 rows of the tool buffer at the bottom,
-	// the status bar of the main buffer right above it, and the main content on top.
+	// The screen is 80x40 in tests: 7 rows of the tool buffer at the bottom, its title
+	// and the status bar of the main buffer right above it, and the main content on top.
 	const toolH = 7
-	statusRow := len(rows) - toolH - 1
+	statusRow := len(rows) - toolH - 2
 	for i := range statusRow {
 		if want := fmt.Sprintf("main %d", i+1); !strings.Contains(rows[i], want) {
 			t.Errorf("row %d = %q, want %q", i, rows[i], want)
@@ -41,12 +44,11 @@ func TestEditor_RenderToolBuffer(t *testing.T) {
 	if !strings.HasPrefix(rows[statusRow], " REVIEW  a.txt") {
 		t.Errorf("status row %d = %q", statusRow, rows[statusRow])
 	}
-	for i, row := range rows[statusRow+1:] {
-		want := ""
-		if i < len(toolLines) {
-			want = toolLines[i].String()
-		}
-		if got := strings.TrimSpace(row); !strings.HasSuffix(got, want) || (want == "" && got != "") {
+	if title := rows[statusRow+1]; !strings.HasPrefix(title, " results") || !strings.HasSuffix(title, "1/10") {
+		t.Errorf("title row = %q", title)
+	}
+	for i, row := range rows[statusRow+2:] {
+		if want := fmt.Sprintf("b.txt:%d: tool %d", i+1, i+1); strings.TrimSpace(row) != want {
 			t.Errorf("tool row %d = %q, want %q", i, row, want)
 		}
 	}

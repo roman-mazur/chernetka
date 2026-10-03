@@ -148,7 +148,7 @@ func (e *Editor) handleMouse(data input.Mouse) {
 	}
 
 	buf := e.Top()
-	if buf == nil {
+	if buf == nil || e.toolMouse(event) {
 		return
 	}
 	buf.noKeyboard = true
@@ -194,6 +194,7 @@ func (e *Editor) handleMouse(data input.Mouse) {
 			return
 		}
 
+		e.focusTool(false)
 		if buf.selecting && event.Mod.HasMotion() {
 			e.dragSelect(buf, data)
 			return
@@ -363,6 +364,17 @@ func (e *Editor) handleKey(k input.Key) (quit bool) {
 		e.showDiff(buf)
 		return false
 
+	// The tool buffer: switch the focus, or go to the next or the previous item.
+	case input.Ctrl('j'):
+		e.toggleTool()
+		return false
+	case input.Move(input.CursorArrowDown, input.ModAlt):
+		e.toolStep(1)
+		return false
+	case input.Move(input.CursorArrowUp, input.ModAlt):
+		e.toolStep(-1)
+		return false
+
 	// Undo/redo.
 	case input.Ctrl('z'):
 		e.execBufferCmd(Undo)
@@ -393,6 +405,10 @@ func (e *Editor) handleKey(k input.Key) (quit bool) {
 
 	if e.status.cmd != nil {
 		return e.cmdLineInput(k)
+	}
+	if e.tool.focused {
+		e.toolInput(k)
+		return false
 	}
 
 	if e.extHandleKey(buf, k) {

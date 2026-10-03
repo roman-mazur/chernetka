@@ -104,7 +104,8 @@ func (e *Editor) render(out *bufio.Writer) {
 	resetSyncOutput := escape.SyncOutput(out)
 	defer resetSyncOutput.Undo()
 
-	hideCursorReset := escape.HideCursor(out, topBuf.mode == ModeInsert || e.status.cmd != nil)
+	active := e.active()
+	hideCursorReset := escape.HideCursor(out, active.mode == ModeInsert || e.status.cmd != nil)
 	defer hideCursorReset.Undo()
 
 	// The layout needs the status bar height.
@@ -119,11 +120,14 @@ func (e *Editor) render(out *bufio.Writer) {
 
 	escape.SetCursorPosition(out, topBuf.y+topBuf.h+1, 1)
 	e.status.Render(out)
+	if e.toolBuf != nil {
+		e.renderToolHeader(out)
+	}
 
 	if e.status.cmd != nil {
 		e.status.RenderCursorPosition(out)
 	} else {
-		topBuf.RenderCursorPosition(out, &e.rPrefs)
+		active.RenderCursorPosition(out, &e.rPrefs)
 	}
 
 	e.mouseHandler.render(out)
@@ -224,7 +228,7 @@ func (lps *layoutState) Pass() []*Buffer {
 	// The height is resolved before the buffer is added to res: its h is from the previous pass.
 	if buf := lps.editor.toolBuf; buf != nil {
 		buf.w = w
-		buf.h = min(availableHeight()/4, 7)
+		buf.h = max(min(availableHeight()/4-toolHeaderHeight, maxToolHeight, buf.Content.Len()), 1)
 		res = append(res, buf)
 	}
 	if buf := lps.editor.Top(); buf != nil {
@@ -233,9 +237,10 @@ func (lps *layoutState) Pass() []*Buffer {
 		buf.y = 0
 		res = append(res, buf)
 
-		// The tool buffer is at the bottom, below the status bar of the top buffer.
+		// The tool buffer is at the bottom, below the status bar of the top buffer and its title.
 		if tb := lps.editor.toolBuf; tb != nil {
-			tb.y = buf.h + lps.editor.status.Height()
+			buf.h = max(buf.h-toolHeaderHeight, 0)
+			tb.y = buf.h + lps.editor.status.Height() + toolHeaderHeight
 		}
 	}
 

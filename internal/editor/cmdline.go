@@ -42,6 +42,7 @@ type prompt interface {
 // The command line that is already open is canceled.
 func (e *Editor) openCmdLine(buf *Buffer, text string, newPrompt func(c *cmdLine) prompt) {
 	e.cancelCmdLine()
+	e.focusTool(false) // The command line is shown for the top buffer.
 	c := &cmdLine{buf: buf, text: text, resumeInsert: buf.mode == ModeInsert}
 	// The extensions don't treat typing a command as editing the buffer.
 	buf.setMode(ModeReview)

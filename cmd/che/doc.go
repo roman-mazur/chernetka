@@ -162,6 +162,19 @@
 // When an open file is changed outside the editor, its buffer is reloaded,
 // discarding the unsaved changes.
 //
+// # Tool buffer
+//
+// Lists of results, like the project search matches or the references of a symbol,
+// are shown in the tool buffer at the bottom, below the status bar. The list takes the
+// keyboard focus when it's shown, and its title row counts the items.
+//
+//	↑ ↓ / j k  select an item (also a click)
+//	Enter      go to the location of the item, focusing the file (also a double click)
+//	Esc / q    close the list
+//	Ctrl+J     switch the focus between the list and the file; show the closed list again
+//	Alt+↓      go to the next item of the list, keeping the focus where it is (in any mode)
+//	Alt+↑      go to the previous item of the list
+//
 // # Search and replace
 //
 // Type a regular expression (Go syntax) after / to search. The cursor moves to the

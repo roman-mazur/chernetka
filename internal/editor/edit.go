@@ -55,7 +55,8 @@ type Editor struct {
 
 	bufs    []*Buffer // stack of open buffers, the active one is the last
 	status  StatusBar // shown below the top buffer
-	toolBuf *Buffer   // buffer shown at the bottom for the tooling output, not set by the editor yet
+	toolBuf *Buffer   // buffer used by tooling, e.g. to visualize search results, nil if it's not shown
+	tool    toolView  // the state of the tool buffer
 
 	lState layoutState
 	nav    navigation.History

@@ -134,7 +134,7 @@ func (cr *contentPrinter) renderActionMarker(out io.Writer, lineHL bool, ln int)
 	if lineHL {
 		style.BgColor = styles.DefaultColors.LineSelectedBg
 	}
-	screenRow := ln - cr.i + 1 // lines are rendered starting from the buffer offset
+	screenRow := cr.b.y + ln - cr.i + 1 // lines are rendered starting from the buffer offset
 	escape.SetCursorPosition(out, screenRow, cr.b.w)
 	escape.StyleText(out, actionMarker, style)
 }
