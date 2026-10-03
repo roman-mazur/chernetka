@@ -34,6 +34,7 @@ import (
 	"rmazur.io/chernetka/internal/editor/extsyntaxhl/grammars/proto"
 	"rmazur.io/chernetka/internal/editor/extsyntaxhl/grammars/python"
 	"rmazur.io/chernetka/internal/editor/extsyntaxhl/grammars/rust"
+	"rmazur.io/chernetka/internal/editor/extsyntaxhl/grammars/sql"
 	"rmazur.io/chernetka/internal/editor/extsyntaxhl/grammars/toml"
 	"rmazur.io/chernetka/internal/editor/extsyntaxhl/grammars/tsquery"
 	"rmazur.io/chernetka/internal/editor/extsyntaxhl/grammars/tsx"
@@ -117,6 +118,7 @@ var languages = map[*code.Syntax]*language{
 	code.Kotlin:          treeSitter(kotlin.Language, "kotlin"),
 	code.TypeScript:      treeSitter(typescript.Language, "typescript"),
 	code.Rust:            treeSitter(rust.Language, "rust"),
+	code.SQL:             treeSitter(sql.Language, "sql"),
 	code.Python:          treeSitter(python.Language, "python"),
 	code.TOML:            treeSitter(toml.Language, "toml"),
 	code.HCL:             treeSitter(hcl.Language, "hcl"),

@@ -877,6 +877,50 @@ func TestDirectives(t *testing.T) {
 	}
 }
 
+func TestSQLHighlight(t *testing.T) {
+	doc := hlDoc{
+		{"-- A comment.", []string{"0:13:Comment"}},
+		{"create table if not exists app.users (", []string{
+			"0:6:Keyword", "7:12:Keyword", "13:15:Keyword", "16:19:Keyword", "20:26:Keyword",
+			"27:30:ImportRef", "31:36:TypeRef",
+		}},
+		{"  id BIGINT PRIMARY KEY,", []string{"2:4:Field", "5:11:TypeRef", "12:19:Keyword", "20:23:Keyword"}},
+		{"  name varchar(64) NOT NULL DEFAULT 'it''s'", []string{
+			"2:6:Field", "7:14:TypeRef", "15:17:NumberLiteral", "19:22:Keyword", "23:27:Constant",
+			"28:35:Keyword", "36:43:StringLiteral",
+		}},
+		{");", nil},
+		{"/* Keywords are matched regardless of the case. */", []string{"0:50:Comment"}},
+		{"SELECT u.id, count(*) AS n, -1.5, true, $1", []string{
+			"0:6:Keyword", "7:8:Identifier", "9:11:Field", "13:18:Call", "22:24:Keyword",
+			"25:26:Identifier", "28:32:NumberLiteral", "34:38:Constant", "40:42:Identifier",
+		}},
+		{"FROM users u JOIN orders o ON o.user_id = u.id", []string{
+			"0:4:Keyword", "5:10:TypeRef", "11:12:Identifier", "13:17:Keyword", "18:24:TypeRef",
+			"25:26:Identifier", "27:29:Keyword", "30:31:Identifier", "32:39:Field", "42:43:Identifier", "44:46:Field",
+		}},
+		{"WHERE u.name LIKE E'a%' AND CAST(n AS text) IN ('1')", []string{
+			"0:5:Keyword", "6:7:Identifier", "8:12:Field", "13:17:Keyword", "18:23:StringLiteral",
+			"24:27:Keyword", "28:32:Call", "33:34:Field", "35:37:Keyword", "38:42:TypeRef",
+			"44:46:Keyword", "48:51:StringLiteral",
+		}},
+		{"ORDER BY n DESC LIMIT 10;", []string{
+			"0:5:Keyword", "6:8:Keyword", "9:10:Field", "11:15:Keyword", "16:21:Keyword", "22:24:NumberLiteral",
+		}},
+		{"CREATE FUNCTION add(a int) RETURNS int AS $$ SELECT a + 1 $$ LANGUAGE sql;", []string{
+			"0:6:Keyword", "7:15:Keyword", "16:19:FuncDeclaration", "20:21:Identifier", "22:25:TypeRef",
+			"27:34:Keyword", "35:38:TypeRef", "39:41:Keyword", "42:44:StringLiteral", "45:51:Keyword",
+			"52:53:Field", "56:57:NumberLiteral", "58:60:StringLiteral", "61:69:Keyword", "70:73:Identifier",
+		}},
+		{"INSERT INTO users (id) VALUES (1);", []string{
+			"0:6:Keyword", "7:11:Keyword", "12:17:TypeRef", "19:21:Field", "23:29:Keyword", "31:32:NumberLiteral",
+		}},
+	}
+
+	buf, ext := openDoc(t, "schema.sql", doc.text())
+	doc.check(t, highlighterOf(t, buf, ext))
+}
+
 // TestGrammarsPrepare checks that every tree-sitter grammar loads and that its
 // highlight query compiles. A broken query leaves the language uncolored
 // without any other sign of trouble.
@@ -942,7 +986,8 @@ func TestLanguageForPath(t *testing.T) {
 		"notes.md":        "markdown",
 		"notes.markdown":  "markdown",
 		"":                "",
-		"query.sql":       "",
+		"query.sql":       "sql",
+		"db/SCHEMA.SQL":   "sql",
 		"go":              "",
 		"archive.go.bak":  "",
 		"dir.go/file.txt": "",

@@ -28,6 +28,7 @@ func TestVisual(t *testing.T) {
 		{"visual.json", visualJSON},
 		{"visual.yaml", visualYAML},
 		{"visual.sh", visualShell},
+		{"visual.sql", visualSQL},
 		{"visual.c", visualC},
 		{"visual.cpp", visualCPP},
 		{"visual.cs", visualCSharp},
@@ -994,6 +995,34 @@ const visualCommonLisp = `;;;; A word counter, to be looked at.
 #| A block comment. |#
 (handler-case (count-words "README.md")
   (file-error (e) (format *error-output* "~A~%" e) nil))
+`
+
+const visualSQL = `-- A schema, to be looked at.
+CREATE TABLE IF NOT EXISTS app.users (
+  id bigserial PRIMARY KEY,
+  name varchar(64) NOT NULL DEFAULT 'it''s',
+  created_at timestamptz DEFAULT now(),
+  active boolean
+);
+
+/* A view over the users
+   and their orders. */
+CREATE VIEW active_users AS
+SELECT u.id, count(o.id) AS orders, sum(o.total)::numeric(10, 2) total
+FROM app.users u
+LEFT JOIN orders o ON o.user_id = u.id
+WHERE u.active = true AND u.name NOT LIKE E'test\_%' OR u.id IN (1, 2.5, -3)
+GROUP BY u.id
+HAVING count(*) > 0
+ORDER BY orders DESC NULLS LAST
+LIMIT 10;
+
+create function add(a int, b int) returns int as $$
+  select a + b
+$$ language sql;
+
+INSERT INTO app.users (id, name) VALUES ($1, 'x') RETURNING id;
+UPDATE app.users SET name = CAST(id AS text) WHERE name IS NULL;
 `
 
 const visualGitMsg = `some/path: change title
