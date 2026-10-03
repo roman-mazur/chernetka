@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"rmazur.io/chernetka/internal/content"
@@ -157,4 +158,34 @@ func TestEditor_ToolMouse(t *testing.T) {
 	if e.tool.focused {
 		t.Error("the list is focused after clicking the buffer")
 	}
+}
+
+func TestEditor_ToolGoToElsewhere(t *testing.T) {
+	t.Run("the list keeps the focus", func(t *testing.T) {
+		e, a, b := toolTestEditor(t)
+		var shown []Location
+		e.GoToPath = func(loc Location) bool {
+			shown = append(shown, loc)
+			return true
+		}
+		e.handleInput([]byte("\rj\r"))
+		want := []Location{{Path: b, Pos: content.Position{Line: 1}}, {Path: b, Pos: content.Position{Line: 3, Col: 1}}}
+		if !slices.Equal(shown, want) {
+			t.Errorf("shown %v, want %v", shown, want)
+		}
+		if !e.tool.focused {
+			t.Error("the list lost the focus")
+		}
+		checkTop(t, e, a, content.Position{})
+	})
+
+	t.Run("not shown elsewhere", func(t *testing.T) {
+		e, _, b := toolTestEditor(t)
+		e.GoToPath = func(Location) bool { return false }
+		e.handleInput([]byte("\r"))
+		checkTop(t, e, b, content.Position{Line: 1})
+		if e.tool.focused {
+			t.Error("the list keeps the focus")
+		}
+	})
 }

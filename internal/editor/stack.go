@@ -146,6 +146,7 @@ func (e *Editor) open(path string) {
 // GoTo opens the file at Path, unless it's open already, and moves the cursor to Position.
 // If Position is not visible, it's scrolled to the upper third of the screen.
 // The jump is recorded in the navigation history unless SkipRecording is set.
+// The Editor.GoToPath hook may go there in another editor instead.
 type GoTo struct {
 	navigation.Location
 
@@ -154,6 +155,9 @@ type GoTo struct {
 
 func (g *GoTo) DoOnEditor(e *Editor) {
 	e.renderRequested = true
+	if e.GoToPath != nil && e.GoToPath(Location{Path: g.Path, Pos: g.Position}) {
+		return
+	}
 	curLocation := bufferToLocation(e.Top())
 
 	e.nav.EnableRecording(false)

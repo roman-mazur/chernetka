@@ -210,15 +210,23 @@ func (e *Editor) goToToolItem(i int) bool {
 	return true
 }
 
+// openToolItem goes to the location of the item with index i moving the focus to its file.
+// The list keeps the focus if the file is shown elsewhere, see Editor.GoToPath.
+func (e *Editor) openToolItem(i int) {
+	if !e.goToToolItem(i) {
+		return
+	}
+	top := e.Top()
+	e.focusTool(top == nil || !samePath(top.Path, e.tool.list.Items[i].Path))
+}
+
 // toolInput handles the keys while the tool buffer is focused. Enter goes to the selected
-// location focusing the top buffer, Esc and q close the list, the cursor keys select the items.
+// location focusing its file, Esc and q close the list, the cursor keys select the items.
 func (e *Editor) toolInput(k input.Key) {
 	buf := e.toolBuf
 	switch k {
 	case input.Of(input.Enter):
-		if e.goToToolItem(buf.c().Line) {
-			e.focusTool(false)
-		}
+		e.openToolItem(buf.c().Line)
 		return
 	case input.Of(input.Esc), input.Rune('q'):
 		e.closeTool()
@@ -259,9 +267,7 @@ func (e *Editor) toolMouse(event mouseEvent) bool {
 		dir := event.Mod.SrollDirection(event.Mouse)
 		Scroll(dir).DoOnBuffer(buf, e.rPrefs)
 	case mouseEventTypeDoubleClick:
-		if e.goToToolItem(buf.c().Line) {
-			e.focusTool(false)
-		}
+		e.openToolItem(buf.c().Line)
 	case mouseEventTypeRaw:
 		if event.Pressed && event.Button == input.MouseButtonLeft && row >= 0 {
 			buf.noKeyboard = true

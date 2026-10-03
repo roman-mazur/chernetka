@@ -46,6 +46,11 @@ type Editor struct {
 	// The file may not exist yet, see OpenFile.
 	// The file is opened as a text buffer if it's not set.
 	OpenPath func(path string)
+	// GoToPath goes to the location elsewhere, like in the main editor process for the
+	// directory browser, instead of GoTo opening the file in this editor. It reports whether
+	// it went there: GoTo goes to the location in this editor otherwise. A list in the tool
+	// buffer keeps the focus when its item is shown elsewhere.
+	GoToPath func(loc Location) (ok bool)
 	// ShowDiff shows the version control changes of the file at the absolute path.
 	// Ctrl+D does nothing if it's not set.
 	ShowDiff func(path string)
