@@ -68,8 +68,6 @@ func searchFailure(e *Editor) string {
 	return ""
 }
 
-func pos(line, col int) content.Position { return content.Position{Line: line, Col: col} }
-
 func TestSearch(t *testing.T) {
 	const (
 		ctrlF = "\x06"

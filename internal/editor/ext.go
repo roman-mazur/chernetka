@@ -105,6 +105,20 @@ type DiagnosticsProvider interface {
 	Diagnostics() []code.Diagnostic
 }
 
+// StructureSelector can be optionally implemented by BufferExtData to expand the
+// selection to the syntax nodes of its buffer. The buffers without it, or the
+// spans it does not know about, are expanded to the words, brackets, lines, and
+// paragraphs of the text.
+type StructureSelector interface {
+	BufferExtData
+
+	// EnclosingSpan returns the span of the smallest syntax node strictly
+	// containing span, which is normalized (Start is not after End), or the
+	// smallest node at the cursor if span is empty. It returns false if no node
+	// encloses span, or the syntax tree is not up to date with the buffer content.
+	EnclosingSpan(span content.Span) (content.Span, bool)
+}
+
 // SyntaxHighlighter can be optionally implemented by BufferExtData.
 type SyntaxHighlighter interface {
 	BufferExtData

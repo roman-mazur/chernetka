@@ -54,6 +54,12 @@ func reviewCommand(buf *Buffer, r rune, prefs *RenderPrefs) (quit bool) {
 	case 'N':
 		buf.searchMove(-1)
 
+	// Structure selection.
+	case 'v':
+		ExpandSelection.DoOnBuffer(buf, *prefs)
+	case 'V':
+		ShrinkSelection.DoOnBuffer(buf, *prefs)
+
 	// Copy to clipboard.
 	case 'y':
 		ClipboardCopy.DoOnBuffer(buf, *prefs)

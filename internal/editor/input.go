@@ -375,6 +375,14 @@ func (e *Editor) handleKey(k input.Key) (quit bool) {
 		e.toolStep(-1)
 		return false
 
+	// Expand the selection to the enclosing structure element.
+	// Not while the command line is open: the buffer is not being edited then.
+	case input.Ctrl('w'):
+		if e.status.cmd == nil {
+			e.execBufferCmd(ExpandSelection)
+			return false
+		}
+
 	// Undo/redo.
 	case input.Ctrl('z'):
 		e.execBufferCmd(Undo)

@@ -36,6 +36,7 @@ type Buffer struct {
 
 	sel       []content.Span // selected text
 	selecting bool
+	structSel structSelection // the selection expansion steps to shrink back
 
 	search *regexp.Regexp // the search pattern to highlight the matches of
 
