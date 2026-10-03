@@ -148,7 +148,7 @@ func (e *Editor) handleMouse(data input.Mouse) {
 	}
 
 	buf := e.Top()
-	if buf == nil || e.toolMouse(event) {
+	if buf == nil || e.statusMouse(event) || e.toolMouse(event) {
 		return
 	}
 	buf.noKeyboard = true

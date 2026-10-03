@@ -1,13 +1,16 @@
 package editor
 
 import (
+	"bufio"
 	"bytes"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"rmazur.io/chernetka/internal/content"
 	"rmazur.io/chernetka/internal/content/code"
 	"rmazur.io/chernetka/internal/content/symbol"
+	"rmazur.io/chernetka/internal/editor/input"
 	"rmazur.io/chernetka/internal/vt/escape"
 )
 
@@ -143,5 +146,29 @@ func TestStatusBar_Diagnostics(t *testing.T) {
 				t.Errorf("status %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestEditor_StatusBarPathCopy(t *testing.T) {
+	e, a, _ := toolTestEditor(t)
+	e.closeTool()
+	var out bytes.Buffer
+	e.render(bufio.NewWriter(&out))  // Lay the buffers out.
+	row := e.Top().y + e.Top().h + 1 // 1-based
+
+	// A click past the path is not handled.
+	e.handleMouse(input.Press(input.MouseButtonLeft, e.status.pathTo+2, row))
+	if e.status.note != "" {
+		t.Fatalf("note %q after a click past the path", e.status.note)
+	}
+
+	e.handleMouse(input.Press(input.MouseButtonLeft, e.status.pathFrom+1, row))
+	if got := clipboard.Read(); got != filepath.Base(a) {
+		t.Errorf("copied %q, want %q", got, filepath.Base(a))
+	}
+	out.Reset()
+	e.render(bufio.NewWriter(&out))
+	if !strings.Contains(out.String(), "a.txt  copied") {
+		t.Errorf("no note in the status bar: %q", out.String())
 	}
 }

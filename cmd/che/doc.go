@@ -174,6 +174,9 @@
 // Ctrl+O and Enter switch back to the previous buffer, and Ctrl+Alt+← returns
 // to where the cursor was.
 //
+// Click the path of the file in the status bar to copy it (relative to the project
+// directory): the terminal cannot select text while the editor handles the mouse.
+//
 // Unsaved changes of a file are saved automatically when switching to another
 // buffer or when the terminal loses focus (if the terminal supports focus reporting).
 // When an open file is changed outside the editor, its buffer is reloaded,

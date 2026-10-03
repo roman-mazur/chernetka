@@ -5,9 +5,11 @@ import (
 	"io"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"rmazur.io/chernetka/internal/content/code"
 	"rmazur.io/chernetka/internal/content/symbol"
+	"rmazur.io/chernetka/internal/editor/input"
 	"rmazur.io/chernetka/internal/vt/escape"
 )
 
@@ -18,6 +20,10 @@ type StatusBar struct {
 	cmd *cmdLine // the command line, if it's open
 
 	projectFiles []string // files in the project root, listed when the picker was shown last time
+
+	pathFrom, pathTo int    // the screen columns the path is rendered at, to click it
+	note             string // a short message shown after the path, like "copied"
+	noteID           int    // identifies the note to clear it after a while
 }
 
 // Height returns the number of rows the status bar takes. It's rendered right below
@@ -62,12 +68,16 @@ func (s *StatusBar) Render(out io.Writer) {
 	defer restoreColors.Undo()
 
 	contentWidth := s.renderPrefix(out)
+	prefixWidth := contentWidth
 	suffix := ""
 	if s.buf.dirty {
 		suffix = " [*]"
 	}
 	if re := s.buf.search; re != nil {
 		suffix += "  /" + re.String()
+	}
+	if s.note != "" {
+		suffix += "  " + s.note
 	}
 
 	// The problems are aligned to the right, next to the cursor position.
@@ -79,7 +89,9 @@ func (s *StatusBar) Render(out io.Writer) {
 	contentWidth += s.measureWidth(suffix, pos)
 	// Leave at least one space between the path and the cursor position.
 	renderedPath := shortenPath(s.buf.Path, s.buf.w-contentWidth-1)
-	contentWidth += s.measureWidth(renderedPath)
+	pathWidth := s.measureWidth(renderedPath)
+	s.pathFrom, s.pathTo = prefixWidth, prefixWidth+pathWidth
+	contentWidth += pathWidth
 
 	padding := max(s.buf.w-contentWidth, 0)
 
@@ -128,4 +140,41 @@ func (s *StatusBar) problems() string {
 		parts = append(parts, fmt.Sprintf("W%d", warns))
 	}
 	return strings.Join(parts, " ")
+}
+
+// noteDuration is how long a note is shown in the status bar.
+const noteDuration = 2 * time.Second
+
+// showNote shows the message in the status bar for a while.
+func (e *Editor) showNote(msg string) {
+	e.status.note = msg
+	e.status.noteID++
+	id := e.status.noteID
+	e.renderRequested = true
+	go func() {
+		time.Sleep(noteDuration)
+		e.Send(CommandFunc(func(e *Editor) {
+			if e.status.noteID == id {
+				e.status.note = ""
+				e.renderRequested = true
+			}
+		}))
+	}()
+}
+
+// statusMouse copies the path of the file when it's clicked in the status bar:
+// the terminal cannot select it while the editor handles the mouse.
+// It reports whether the event is handled.
+func (e *Editor) statusMouse(event mouseEvent) bool {
+	buf := e.Top()
+	s := &e.status
+	onPath := event.Y-1 == buf.y+buf.h && s.pathFrom <= event.X-1 && event.X-1 < s.pathTo
+	if !onPath || s.cmd != nil || !buf.HoldsTextFile() || event.Mod.HasMotion() {
+		return false
+	}
+	if event.eventType == mouseEventTypeRaw && event.Pressed && event.Button == input.MouseButtonLeft {
+		clipboard.Write(displayPath(e.root(), buf.Path))
+		e.showNote("copied")
+	}
+	return true
 }
