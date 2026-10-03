@@ -75,6 +75,10 @@
 //	:        enter command mode
 //	/        search (see below)
 //	n / N    move to the next / previous search match
+//	d        go to the definition of the symbol under the cursor (see Code suggestions)
+//	r        list the references of the symbol under the cursor in the tool buffer
+//	c        list the callers of the function under the cursor in the tool buffer
+//	e        list the problems of the open files in the tool buffer
 //	Esc      clear the selection and the search highlights
 //	Ctrl+O   quick open a file or switch to a buffer (in any mode)
 //	Ctrl+N   create a new file (in any mode, see New files)
@@ -168,11 +172,22 @@
 // The problems the language server finds are shown as diagnostics: the line
 // numbers of the lines with errors are red, and yellow with warnings. The
 // problem of the cursor line is explained at the end of the line, and the
-// status bar counts the errors (E) and warnings (W) of the file.
+// status bar counts the errors (E) and warnings (W) of the file. In review
+// mode, e lists the problems in the tool buffer, like "error: undefined: x":
+// the ones of the current file first, then the ones of the other open files
+// (an empty "no problems" list if there are none).
 //
-// Ctrl+click on a symbol goes to its definition, opening its file if needed.
-// Ctrl+O and Enter switch back to the previous buffer, and Ctrl+Alt+← returns
-// to where the cursor was.
+// Ctrl+click on a symbol, or d in review mode, goes to its definition, opening
+// its file if needed. Ctrl+O and Enter switch back to the previous buffer, and
+// Ctrl+Alt+← returns to where the cursor was.
+//
+// In review mode, r lists the references of the symbol under the cursor in the
+// tool buffer, including its declaration, with the lines they are on: the ones
+// in the current file first, then by file. c lists the calls of the function
+// under the cursor, with the name of the calling function before each line. If
+// the language server is still starting, the list is shown once it's ready.
+// If nothing is found, an empty list titled like "no references of Name" is
+// shown, and the keys stay in the file.
 //
 // Click the path of the file in the status bar to copy it (relative to the project
 // directory): the terminal cannot select text while the editor handles the mouse.
