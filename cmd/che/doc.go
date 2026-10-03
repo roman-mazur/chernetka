@@ -195,6 +195,19 @@
 //	Alt+↓      go to the next item of the list, keeping the focus where it is (in any mode)
 //	Alt+↑      go to the previous item of the list
 //
+// # Git changes
+//
+// The line numbers of a file committed to git show how the buffer differs from
+// its version in HEAD, including the unsaved changes: green for the inserted lines,
+// blue for the modified ones, and light grey when only the white space changed.
+// The line number right above the deleted lines is underlined in red (the first
+// line when the lines at the start are deleted). The colors of the problems found
+// by the language server take priority, the underline is kept with them. The cursor
+// line number keeps the color of its change and is shown in bold.
+//
+// Files that are not committed, like the new ones, are not marked. Commits and
+// checkouts made outside the editor are noticed within a couple of seconds.
+//
 // # Search and replace
 //
 // Type a regular expression (Go syntax) after / to search. The cursor moves to the
