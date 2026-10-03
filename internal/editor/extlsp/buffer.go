@@ -171,6 +171,24 @@ func (lbd *BufferData) Format(prefs editor.RenderPrefs) {
 // FindDefinition makes the server look for the definition of the symbol at pos
 // once it has the current text. The editor moves to it when it's found.
 func (lbd *BufferData) FindDefinition(loop editor.Sender, pos content.Position) {
+	lbd.ask(loop, pos, queryDefinition)
+}
+
+// FindReferences makes the server look for the uses of the symbol at pos once
+// it has the current text. They are listed in the tool buffer.
+func (lbd *BufferData) FindReferences(loop editor.Sender, pos content.Position) {
+	lbd.ask(loop, pos, queryReferences)
+}
+
+// FindCallers makes the server look for the calls of the function at pos once
+// it has the current text. They are listed in the tool buffer.
+func (lbd *BufferData) FindCallers(loop editor.Sender, pos content.Position) {
+	lbd.ask(loop, pos, queryCallers)
+}
+
+// ask sends the server the current text with the query about the symbol at pos.
+// If the server is still starting, the query is answered once it's ready.
+func (lbd *BufferData) ask(loop editor.Sender, pos content.Position, kind queryKind) {
 	if lbd.srv == nil || lbd.srv.failed.Load() || lbd.docUri == "" {
 		return
 	}
@@ -178,14 +196,15 @@ func (lbd *BufferData) FindDefinition(loop editor.Sender, pos content.Position) 
 	if pos.Line >= len(lines) {
 		return
 	}
+	line := lines[pos.Line].String()
 	lbd.version++
 	lbd.srv.queue.push(syncReq{
-		editor:     loop,
-		buf:        lbd.buf,
-		bufData:    lbd,
-		text:       lbd.buf.Text(),
-		version:    lbd.version,
-		definition: &definitionReq{at: lspPosition(lines[pos.Line].String(), pos)},
+		editor:  loop,
+		buf:     lbd.buf,
+		bufData: lbd,
+		text:    lbd.buf.Text(),
+		version: lbd.version,
+		query:   &queryReq{kind: kind, at: lspPosition(line, pos), name: identAround(line, pos.Col)},
 	})
 }
 
@@ -194,12 +213,26 @@ func (lbd *BufferData) Diagnostics() []code.Diagnostic {
 	if lbd.srv == nil || lbd.docUri == "" {
 		return nil
 	}
-	return lbd.srv.diagnostics(lbd.docUri)
+	published := lbd.srv.diagnostics(lbd.docUri)
+	if len(published) == 0 {
+		return nil
+	}
+	lines := lbd.buf.Content.Lines()
+	res := make([]code.Diagnostic, len(published))
+	for i, p := range published {
+		res[i] = p.Diagnostic
+		if p.Line < len(lines) {
+			res[i].Col = byteOffset(lines[p.Line].String(), p.start.Character)
+		}
+	}
+	return res
 }
 
 var (
 	_ editor.CodeAssist          = new(BufferData) // enforce code assist interface implementation
 	_ editor.Formatter           = new(BufferData)
 	_ editor.DefinitionFinder    = new(BufferData)
+	_ editor.ReferencesFinder    = new(BufferData)
+	_ editor.CallersFinder       = new(BufferData)
 	_ editor.DiagnosticsProvider = new(BufferData)
 )

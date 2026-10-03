@@ -1762,19 +1762,7 @@ func TestRealGoplsGoesToDefinition(t *testing.T) {
 	find := func(line int, before string) *editor.GoTo {
 		t.Helper()
 		data.FindDefinition(h.Editor, content.Position{Line: line, Col: len(before)})
-		timeout := time.After(30 * time.Second)
-		for {
-			select {
-			case cmd := <-h.Commands():
-				if goTo, ok := cmd.(*editor.GoTo); ok {
-					return goTo
-				}
-				// Like a render of the diagnostics published meanwhile.
-			case <-timeout:
-				t.Fatal("no definition found")
-				return nil
-			}
-		}
+		return awaitCommand[*editor.GoTo](t, h)
 	}
 
 	if got := find(6, "func main() { f"); got.Path != path || got.Position != (content.Position{Line: 4, Col: len("func ")}) {
@@ -1784,6 +1772,25 @@ func TestRealGoplsGoesToDefinition(t *testing.T) {
 	fmt.Printf("strings.ToUpper is defined at %s:%v\n", got.Path, got.Position)
 	if filepath.Base(got.Path) != "strings.go" {
 		t.Errorf("strings.ToUpper is defined in %s", got.Path)
+	}
+}
+
+// awaitCommand waits for the integration to send the editor a command of type T.
+// The other commands, like the renders of the published diagnostics, are skipped.
+func awaitCommand[T editor.Command](t *testing.T, h *editor.TestHarness) T {
+	t.Helper()
+	timeout := time.After(30 * time.Second)
+	for {
+		select {
+		case cmd := <-h.Commands():
+			if res, ok := cmd.(T); ok {
+				return res
+			}
+		case <-timeout:
+			var zero T
+			t.Fatalf("no %T sent", zero)
+			return zero
+		}
 	}
 }
 
@@ -1822,5 +1829,51 @@ func TestRealGoplsDiagnostics(t *testing.T) {
 			t.Fatal("no diagnostics")
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// TestRealGoplsListsReferencesAndCallers lists the references and the callers
+// of a function called from two files with the production integration and a real gopls.
+func TestRealGoplsListsReferencesAndCallers(t *testing.T) {
+	skipUnlessEval(t)
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/x\n\ngo 1.22\n"), 0o644)
+	src := "package main\n\nfunc foo() {}\n\nfunc main() {\n\tfoo()\n\tfoo()\n}\n"
+	path := filepath.Join(dir, "main.go")
+	_ = os.WriteFile(path, []byte(src), 0o644)
+	other := filepath.Join(dir, "other.go")
+	_ = os.WriteFile(other, []byte("package main\n\nfunc bar() {\n\tfoo()\n}\n"), 0o644)
+
+	var le Integration
+	h := editor.NewTestHarness(t)
+	h.LogEmbed = logger.Embed(logger.Prefix(t.Logf, "editor: "))
+	h.Extend(&le)
+	if err := h.OpenReader(path, strings.NewReader(src)); err != nil {
+		t.Fatal(err)
+	}
+	defer le.Close()
+	data := h.Top().ExtensionData(le.ID()).(*BufferData)
+
+	list := func(find func(editor.Sender, content.Position)) *editor.ToolList {
+		t.Helper()
+		find(h.Editor, content.Position{Line: 2, Col: len("func f")})
+		return awaitCommand[*editor.ToolList](t, h)
+	}
+	texts := func(tl *editor.ToolList) (res []string) {
+		for _, it := range tl.Items {
+			res = append(res, fmt.Sprintf("%s:%d:%d: %s", filepath.Base(it.Path), it.Pos.Line, it.Pos.Col, it.Text))
+		}
+		return res
+	}
+
+	refs := list(data.FindReferences)
+	want := []string{"main.go:2:5: func foo() {}", "main.go:5:1: foo()", "main.go:6:1: foo()", "other.go:3:1: foo()"}
+	if got := texts(refs); refs.Title != "references of foo (4)" || !slices.Equal(got, want) {
+		t.Errorf("%s: %q, want %q", refs.Title, got, want)
+	}
+	callers := list(data.FindCallers)
+	want = []string{"main.go:5:1: main — foo()", "main.go:6:1: main — foo()", "other.go:3:1: bar — foo()"}
+	if got := texts(callers); callers.Title != "callers of foo (3)" || !slices.Equal(got, want) {
+		t.Errorf("%s: %q, want %q", callers.Title, got, want)
 	}
 }

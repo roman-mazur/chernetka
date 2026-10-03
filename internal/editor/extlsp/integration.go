@@ -3,7 +3,6 @@ package extlsp
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -34,6 +33,9 @@ type lspClient interface {
 	Completion(ctx context.Context, fileURI uri.URI, line, character uint32) ([]protocol.CompletionItem, error)
 	SignatureHelp(ctx context.Context, fileURI uri.URI, line, character uint32) (*protocol.SignatureHelp, error)
 	Definition(ctx context.Context, fileURI uri.URI, line, character uint32) ([]protocol.Location, error)
+	References(ctx context.Context, fileURI uri.URI, line, character uint32, includeDeclaration bool) ([]protocol.Location, error)
+	PrepareCallHierarchy(ctx context.Context, fileURI uri.URI, line, character uint32) ([]protocol.CallHierarchyItem, error)
+	IncomingCalls(ctx context.Context, item protocol.CallHierarchyItem) ([]protocol.CallHierarchyIncomingCall, error)
 	OrganizeImports(ctx context.Context, fileURI uri.URI) ([]protocol.TextEdit, error)
 	Formatting(ctx context.Context, fileURI uri.URI, opts protocol.FormattingOptions) ([]protocol.TextEdit, error)
 	Shutdown(ctx context.Context) error
@@ -57,7 +59,8 @@ type lspStarter func(ctx context.Context, languageID, rootDir string) (lspClient
 //
 // Saving a buffer formats it with the server first.
 //
-// Ctrl+click on a symbol goes to its definition found by the server.
+// Ctrl+click on a symbol goes to its definition found by the server. The
+// references and the callers of a symbol are listed in the tool buffer.
 //
 // The problems the server finds in the buffer are shown as diagnostics.
 type Integration struct {
@@ -232,8 +235,8 @@ type server struct {
 	failed   atomic.Bool // the server couldn't start
 
 	diagsMu       sync.Mutex
-	diags         map[uri.URI][]code.Diagnostic // the latest published problems by document
-	renderPending atomic.Bool                   // a render is requested for the published problems
+	diags         map[uri.URI][]publishedDiag // the latest published problems by document
+	renderPending atomic.Bool                 // a render is requested for the published problems
 }
 
 // syncLoop starts the language server, then sends it buffer changes and
@@ -289,6 +292,7 @@ func (srv *server) start(ctx context.Context) bool {
 }
 
 func (srv *server) sync(ctx context.Context, client lspClient, req syncReq) {
+	loopCtx := ctx // The queries take longer: they have their own timeout.
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 
@@ -310,8 +314,8 @@ func (srv *server) sync(ctx context.Context, client lspClient, req syncReq) {
 	if req.addImports {
 		srv.addImports(ctx, client, req)
 	}
-	if req.definition != nil {
-		srv.goToDefinition(ctx, client, req)
+	if req.query != nil {
+		srv.answer(loopCtx, client, req)
 	}
 	if req.completion == nil || srv.queue.hasPending(req.bufData) {
 		return // Nothing to ask, or a newer edit makes the answer useless.
@@ -374,7 +378,7 @@ func (srv *server) sync(ctx context.Context, client lspClient, req syncReq) {
 // warnings, like hints for code modernization, are left out.
 // It runs on the connection goroutine, so it must not wait for the editor loop.
 func (srv *server) publishDiagnostics(params protocol.PublishDiagnosticsParams) {
-	var diags []code.Diagnostic
+	var diags []publishedDiag
 	for _, d := range params.Diagnostics {
 		sev := code.SeverityError // the client decides if it's not set
 		switch d.Severity {
@@ -383,9 +387,12 @@ func (srv *server) publishDiagnostics(params protocol.PublishDiagnosticsParams) 
 		case protocol.DiagnosticSeverityInformation, protocol.DiagnosticSeverityHint:
 			continue
 		}
-		ln := int(d.Range.Start.Line)
-		i := sort.Search(len(diags), func(i int) bool { return diags[i].Line > ln })
-		diags = slices.Insert(diags, i, code.Diagnostic{Line: ln, Severity: sev, Message: d.Message})
+		start := d.Range.Start
+		i := sort.Search(len(diags), func(i int) bool { return positionBefore(start, diags[i].start) })
+		diags = slices.Insert(diags, i, publishedDiag{
+			Diagnostic: code.Diagnostic{Line: int(start.Line), Severity: sev, Message: d.Message},
+			start:      start,
+		})
 	}
 
 	srv.updateDiags(params.URI, diags)
@@ -399,12 +406,20 @@ func (srv *server) publishDiagnostics(params protocol.PublishDiagnosticsParams) 
 	}))
 }
 
-func (srv *server) updateDiags(uri protocol.DocumentURI, diags []code.Diagnostic) {
+// publishedDiag is a problem published by the server. Its column is converted
+// to bytes with the text of the buffer when it's shown: the server may publish
+// the problems of a document the editor sees in another version.
+type publishedDiag struct {
+	code.Diagnostic                   // without the column
+	start           protocol.Position // where the problem starts
+}
+
+func (srv *server) updateDiags(uri protocol.DocumentURI, diags []publishedDiag) {
 	srv.diagsMu.Lock()
 	defer srv.diagsMu.Unlock()
 
 	if srv.diags == nil {
-		srv.diags = make(map[protocol.DocumentURI][]code.Diagnostic)
+		srv.diags = make(map[protocol.DocumentURI][]publishedDiag)
 	}
 	if len(diags) == 0 {
 		delete(srv.diags, uri)
@@ -414,7 +429,7 @@ func (srv *server) updateDiags(uri protocol.DocumentURI, diags []code.Diagnostic
 }
 
 // diagnostics returns the latest problems published for the document.
-func (srv *server) diagnostics(doc uri.URI) []code.Diagnostic {
+func (srv *server) diagnostics(doc uri.URI) []publishedDiag {
 	srv.diagsMu.Lock()
 	defer srv.diagsMu.Unlock()
 	return srv.diags[doc]
@@ -522,36 +537,6 @@ func (srv *server) addImports(ctx context.Context, client lspClient, req syncReq
 	}))
 }
 
-// goToDefinition asks the server where the symbol at the position of req is
-// defined and moves the editor there.
-func (srv *server) goToDefinition(ctx context.Context, client lspClient, req syncReq) {
-	le := srv.le
-	at := req.definition.at
-	locs, err := client.Definition(ctx, req.bufData.docUri, at.Line, at.Character)
-	if err != nil {
-		le.Debugf("definition failed: %s", err)
-		return
-	}
-	if len(locs) == 0 {
-		le.Logf("no definition found at %d:%d", at.Line, at.Character)
-		return
-	}
-	loc := locs[0]
-	path := loc.URI.Filename()
-	// The column is converted to bytes with the text the server has.
-	text := req.text
-	if loc.URI != req.bufData.docUri {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			le.Logf("cannot read the definition file: %s", err)
-			return
-		}
-		text = string(data)
-	}
-	le.Debugf("definition at %s:%d:%d", path, loc.Range.Start.Line, loc.Range.Start.Character)
-	req.editor.Send(&editor.GoTo{Path: path, Position: textPosition(text, loc.Range.Start)})
-}
-
 func positionBefore(a, b protocol.Position) bool {
 	return a.Line < b.Line || (a.Line == b.Line && a.Character < b.Character)
 }
@@ -601,11 +586,7 @@ type syncReq struct {
 	completion *completionReq // nil if no completion is needed
 	addImports bool           // add the imports missing after the change
 	format     *formatReq     // nil if no formatting is needed
-	definition *definitionReq // nil if no definition is looked for
-}
-
-type definitionReq struct {
-	at protocol.Position // the symbol position
+	query      *queryReq      // nil if nothing is asked about a symbol
 }
 
 type completionReq struct {
@@ -634,6 +615,12 @@ func (q *syncQueue) push(req syncReq) {
 			if prev := q.pending[i]; prev.addImports && !req.addImports {
 				req.addImports = true
 				req.editor = prev.editor // A format request has no editor.
+			}
+			// The user waits for the answer to the query, even if it's asked
+			// about the previous text.
+			if prev := q.pending[i]; prev.query != nil && req.query == nil {
+				req.query = prev.query
+				req.editor = prev.editor
 			}
 			q.pending[i] = req
 			replaced = true

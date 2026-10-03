@@ -55,3 +55,28 @@ func TestIntegration_Diagnostics(t *testing.T) {
 		t.Errorf("diagnostics of another document = %+v", got)
 	}
 }
+
+func TestIntegration_DiagnosticsColumn(t *testing.T) {
+	var le Integration
+	h, _, data := newGoBuffer(t, &le, &fakeLSP{}, "package main\n\nvar s = \"日本\" + x\n")
+	at := func(line, char uint32) protocol.Diagnostic {
+		return protocol.Diagnostic{Range: protocol.Range{Start: protocol.Position{Line: line, Character: char}}, Message: "undefined: x"}
+	}
+	data.srv.publishDiagnostics(protocol.PublishDiagnosticsParams{
+		URI: data.docUri,
+		Diagnostics: []protocol.Diagnostic{
+			at(9, 3),                           // out of range: no column
+			at(2, utf16Len(`var s = "日本" + `)), // the UTF-16 column is converted with the buffer text
+			at(2, 0),                           // sorted by the position
+		},
+	})
+	h.Run(t)
+
+	var cols []int
+	for _, d := range onLoop(t, h, data.Diagnostics) {
+		cols = append(cols, d.Col)
+	}
+	if want := []int{0, len(`var s = "日本" + `), 0}; !reflect.DeepEqual(cols, want) {
+		t.Errorf("columns %v, want %v", cols, want)
+	}
+}

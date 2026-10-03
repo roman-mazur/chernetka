@@ -344,8 +344,36 @@ type fakeLSP struct {
 	definitions []protocol.Location // what a definition request returns
 	definedAt   []string            // the text before the position of every definition request
 
-	signature *protocol.SignatureHelp // what a signature help request returns
-	signedAt  []string                // the line before the position of every signature help request
+	signature    *protocol.SignatureHelp              // what a signature help request returns
+	signedAt     []string                             // the line before the position of every signature help request
+	references   []protocol.Location                  // what a references request returns
+	referencedAt []protocol.Position                  // the position of every references request
+	functions    []protocol.CallHierarchyItem         // what a call hierarchy preparation returns
+	callers      []protocol.CallHierarchyIncomingCall // what an incoming calls request returns
+	calledItems  []string                             // the names of the items the incoming calls are asked for
+}
+
+func (f *fakeLSP) References(_ context.Context, _ uri.URI, line, char uint32, includeDeclaration bool) ([]protocol.Location, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !includeDeclaration {
+		return nil, errors.New("the declaration must be included")
+	}
+	f.referencedAt = append(f.referencedAt, protocol.Position{Line: line, Character: char})
+	return f.references, nil
+}
+
+func (f *fakeLSP) PrepareCallHierarchy(context.Context, uri.URI, uint32, uint32) ([]protocol.CallHierarchyItem, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.functions, nil
+}
+
+func (f *fakeLSP) IncomingCalls(_ context.Context, item protocol.CallHierarchyItem) ([]protocol.CallHierarchyIncomingCall, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calledItems = append(f.calledItems, item.Name)
+	return f.callers, nil
 }
 
 func (f *fakeLSP) DidOpen(_ context.Context, _ uri.URI, languageID, text string, v int32) error {
