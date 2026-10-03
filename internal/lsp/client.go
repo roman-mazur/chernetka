@@ -1,11 +1,12 @@
 // Package lsp is a minimal LSP client used by the editor to obtain completion
-// suggestions, definitions, formatting, imports, and diagnostics from a language
-// server, like gopls.
+// suggestions, definitions, references, formatting, imports, and diagnostics
+// from a language server, like gopls.
 //
 // It exposes the small subset of LSP methods the editor needs: initialize,
-// didOpen, didChange, completion, signature help, definition, formatting,
-// organize imports, and shutdown. The diagnostics the server publishes are
-// passed to a callback. The transport is JSON-RPC over the server's stdio.
+// didOpen, didChange, completion, signature help, definition, references,
+// call hierarchy, formatting, organize imports, and shutdown. The diagnostics
+// the server publishes are passed to a callback. The transport is JSON-RPC
+// over the server's stdio.
 package lsp
 
 import (
@@ -396,6 +397,49 @@ func decodeLocations(raw json.RawMessage) ([]protocol.Location, error) {
 		}
 		return []protocol.Location{loc}, nil
 	}
+}
+
+// References returns the locations where the symbol at the given zero-based
+// position is used, including its declaration if includeDeclaration is set.
+func (c *Client) References(ctx context.Context, fileURI uri.URI, line, character uint32, includeDeclaration bool) ([]protocol.Location, error) {
+	var locs []protocol.Location
+	if _, err := c.conn.Call(ctx, protocol.MethodTextDocumentReferences, &protocol.ReferenceParams{
+		TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+			TextDocument: protocol.TextDocumentIdentifier{URI: fileURI},
+			Position:     protocol.Position{Line: line, Character: character},
+		},
+		Context: protocol.ReferenceContext{IncludeDeclaration: includeDeclaration},
+	}, &locs); err != nil {
+		return nil, err
+	}
+	return locs, nil
+}
+
+// PrepareCallHierarchy returns the functions at the given zero-based position
+// to ask for their calls with IncomingCalls. It's empty if there's no function.
+func (c *Client) PrepareCallHierarchy(ctx context.Context, fileURI uri.URI, line, character uint32) ([]protocol.CallHierarchyItem, error) {
+	var items []protocol.CallHierarchyItem
+	if _, err := c.conn.Call(ctx, protocol.MethodTextDocumentPrepareCallHierarchy, &protocol.CallHierarchyPrepareParams{
+		TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+			TextDocument: protocol.TextDocumentIdentifier{URI: fileURI},
+			Position:     protocol.Position{Line: line, Character: character},
+		},
+	}, &items); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+// IncomingCalls returns the functions calling the item found by
+// PrepareCallHierarchy together with the ranges of the calls.
+func (c *Client) IncomingCalls(ctx context.Context, item protocol.CallHierarchyItem) ([]protocol.CallHierarchyIncomingCall, error) {
+	var calls []protocol.CallHierarchyIncomingCall
+	if _, err := c.conn.Call(ctx, protocol.MethodCallHierarchyIncomingCalls, &protocol.CallHierarchyIncomingCallsParams{
+		Item: item,
+	}, &calls); err != nil {
+		return nil, err
+	}
+	return calls, nil
 }
 
 // Formatting returns the edits formatting the document with the given options

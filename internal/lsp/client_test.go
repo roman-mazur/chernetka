@@ -76,6 +76,30 @@ func TestClient_RoundTrip(t *testing.T) {
 				URI:   uri.File("/tmp/y.go"),
 				Range: protocol.Range{Start: protocol.Position{Line: 7, Character: 5}, End: protocol.Position{Line: 7, Character: 6}},
 			}, nil)
+		case protocol.MethodTextDocumentReferences:
+			var p protocol.ReferenceParams
+			if err := jsonrpc2DecodeParams(req, &p); err != nil || p.Position.Line != 2 || !p.Context.IncludeDeclaration {
+				return reply(ctx, nil, fmt.Errorf("unexpected params %+v (%v)", p, err))
+			}
+			return reply(ctx, []protocol.Location{
+				{URI: uri.File("/tmp/x.go"), Range: protocol.Range{Start: protocol.Position{Line: 2, Character: 5}}},
+				{URI: uri.File("/tmp/y.go"), Range: protocol.Range{Start: protocol.Position{Line: 9, Character: 1}}},
+			}, nil)
+		case protocol.MethodTextDocumentPrepareCallHierarchy:
+			var p protocol.CallHierarchyPrepareParams
+			if err := jsonrpc2DecodeParams(req, &p); err != nil || p.Position.Line != 2 || p.Position.Character != 5 {
+				return reply(ctx, nil, fmt.Errorf("unexpected params %+v (%v)", p, err))
+			}
+			return reply(ctx, []protocol.CallHierarchyItem{{Name: "f", URI: uri.File("/tmp/x.go"), Data: "id"}}, nil)
+		case protocol.MethodCallHierarchyIncomingCalls:
+			var p protocol.CallHierarchyIncomingCallsParams
+			if err := jsonrpc2DecodeParams(req, &p); err != nil || p.Item.Name != "f" || p.Item.Data != "id" {
+				return reply(ctx, nil, fmt.Errorf("unexpected params %+v (%v)", p, err))
+			}
+			return reply(ctx, []protocol.CallHierarchyIncomingCall{{
+				From:       protocol.CallHierarchyItem{Name: "g", URI: uri.File("/tmp/y.go")},
+				FromRanges: []protocol.Range{{Start: protocol.Position{Line: 4, Character: 1}}},
+			}}, nil)
 		case protocol.MethodTextDocumentFormatting:
 			var p protocol.DocumentFormattingParams
 			if err := jsonrpc2DecodeParams(req, &p); err != nil || p.Options.TabSize != 8 {
@@ -155,6 +179,30 @@ func TestClient_RoundTrip(t *testing.T) {
 	}
 	if len(locs) != 1 || locs[0].URI != uri.File("/tmp/y.go") || locs[0].Range.Start.Line != 7 {
 		t.Errorf("got locations=%+v, want one in /tmp/y.go on line 7", locs)
+	}
+
+	refs, err := c.References(ctx, fileURI, 2, 5, true)
+	if err != nil {
+		t.Fatalf("References: %v", err)
+	}
+	if len(refs) != 2 || refs[1].URI.Filename() != "/tmp/y.go" || refs[1].Range.Start.Line != 9 {
+		t.Errorf("got references=%+v, want two with the second in /tmp/y.go on line 9", refs)
+	}
+
+	// The item is passed back to the server as is, with its data.
+	fns, err := c.PrepareCallHierarchy(ctx, fileURI, 2, 5)
+	if err != nil {
+		t.Fatalf("PrepareCallHierarchy: %v", err)
+	}
+	if len(fns) != 1 || fns[0].Name != "f" {
+		t.Fatalf("got call hierarchy items=%+v, want f", fns)
+	}
+	calls, err := c.IncomingCalls(ctx, fns[0])
+	if err != nil {
+		t.Fatalf("IncomingCalls: %v", err)
+	}
+	if len(calls) != 1 || calls[0].From.Name != "g" || len(calls[0].FromRanges) != 1 || calls[0].FromRanges[0].Start.Line != 4 {
+		t.Errorf("got incoming calls=%+v, want one from g on line 4", calls)
 	}
 
 	edits, err := c.Formatting(ctx, fileURI, protocol.FormattingOptions{TabSize: 8})
