@@ -3,10 +3,15 @@ package editor
 import (
 	"bytes"
 	"image/color"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"rmazur.io/chernetka/internal/content"
+	"rmazur.io/chernetka/internal/content/code"
 	"rmazur.io/chernetka/internal/editor/styles"
+	"rmazur.io/chernetka/internal/vt/escape"
 )
 
 func TestColorLinePrinter_PrintKeepsClusters(t *testing.T) {
@@ -74,5 +79,59 @@ func TestColorLinePrinter_EmitTabSplit(t *testing.T) {
 				t.Errorf("diff %s, want %q", diff, tc.want)
 			}
 		})
+	}
+}
+
+// lineChanges is a LineChangesProvider with fixed changes.
+type lineChanges []LineChange
+
+func (lc lineChanges) LineChanges() []LineChange { return lc }
+
+func TestBuffer_Render_LineChanges(t *testing.T) {
+	buf := newDiagnosticsTestBuffer("same\nnew\nchanged\n  spaced\nabove deleted\nbroken\nunknown",
+		code.Diagnostic{Line: 5, Severity: code.SeverityError, Message: "syntax error"},
+	)
+	buf.ext.extend("vcs", lineChanges{
+		LineUnchanged,
+		LineInserted,
+		LineModified,
+		LineWhitespace,
+		LineUnchanged | LineDeletedBelow,
+		LineModified | LineDeletedBelow,
+		// The changes are computed for an older content without the last line.
+	})
+	buf.updateCursor(content.Position{Line: 2})
+
+	var out bytes.Buffer
+	buf.Render(&out, &RenderPrefs{TabSize: 4})
+	t.Log("\n" + out.String())
+	rows := strings.Split(out.String(), "\r\n")
+
+	colors := styles.DefaultColors
+	for i, want := range []styles.TextStyle{
+		{TextColor: colors.Suggestion},
+		{TextColor: colors.LineInserted},
+		{TextColor: colors.LineModified, Bold: true}, // the cursor line
+		{TextColor: colors.LineWhitespace},
+		{TextColor: colors.Suggestion, Underline: true, UnderlineColor: colors.LineDeleted},
+		// The problem color wins, the deletion is still shown.
+		{TextColor: colors.Error, Underline: true, UnderlineColor: colors.LineDeleted},
+		{TextColor: colors.Suggestion},
+	} {
+		var s strings.Builder
+		escape.StyleText(&s, strconv.Itoa(i+1)+" ", want)
+		if got := strings.TrimPrefix(rows[i], clearLine); !strings.HasPrefix(got, s.String()) {
+			t.Errorf("row %d = %q, want the line number %q", i, got, s.String())
+		}
+	}
+}
+
+func TestContentPrinter_LineNumberStyle_UnchangedCursorLine(t *testing.T) {
+	buf := newDiagnosticsTestBuffer("a\nb")
+	buf.ext.extend("vcs", lineChanges{LineUnchanged, LineInserted})
+	var cr contentPrinter
+	cr.prepare(buf, 0, 2, &RenderPrefs{TabSize: 4})
+	if got, want := cr.lineNumberStyle(0), (styles.TextStyle{TextColor: styles.DefaultColors.LineSelected}); got != want {
+		t.Errorf("cursor line style = %+v, want %+v", got, want)
 	}
 }

@@ -19,6 +19,10 @@ var DefaultColors = ColorTheme{
 	SearchCursorBg: parseColor("9E7A1A"),
 	Error:          parseColor("F75464"),
 	Warning:        parseColor("E0BB65"),
+	LineInserted:   parseColor("5FB865"),
+	LineModified:   parseColor("5C8FE6"),
+	LineWhitespace: color.Gray{Y: 160},
+	LineDeleted:    parseColor("E5484D"),
 
 	syntaxColors: map[code.TokenType]color.Color{
 		code.TtKeyword:         parseColor("CF8E6D"),

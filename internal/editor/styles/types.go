@@ -44,6 +44,10 @@ type ColorTheme struct {
 	SearchCursorBg color.Color // the search match at the cursor
 	Error          color.Color // marker of the lines with errors
 	Warning        color.Color // marker of the lines with warnings
+	LineInserted   color.Color // line number of a line added since the last commit
+	LineModified   color.Color // line number of a line changed since the last commit
+	LineWhitespace color.Color // line number of a line where only the white space changed
+	LineDeleted    color.Color // underline of the line number above the deleted lines
 
 	syntaxColors map[code.TokenType]color.Color
 }

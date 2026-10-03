@@ -27,6 +27,7 @@ type contentPrinter struct {
 
 	suggestion code.Suggestion
 	diags      map[int]code.Diagnostic // the most severe problem of the lines that have them
+	changes    []LineChange            // how the lines differ from the committed version
 
 	lnDigits int      // number of digits for line numbers
 	lnBuf    [10]byte // buffer for line numbers
@@ -51,6 +52,9 @@ func (cr *contentPrinter) prepare(b *Buffer, i, j int, prefs *RenderPrefs) {
 	}
 	if dp, ok := FindExtData[DiagnosticsProvider](b); ok {
 		cr.diags = worstDiagnostics(dp.Diagnostics(), i, j)
+	}
+	if lcp, ok := FindExtData[LineChangesProvider](b); ok {
+		cr.changes = lcp.LineChanges()
 	}
 }
 
@@ -106,14 +110,7 @@ func (cr *contentPrinter) render(out io.Writer) {
 		escape.ClearLine(out)
 
 		if !cr.b.hideLineNumbers {
-			style := styles.TextStyle{TextColor: styles.DefaultColors.Suggestion}
-			if ln == cr.b.c().Line {
-				style.TextColor = styles.DefaultColors.LineSelected
-			}
-			if d, ok := cr.diags[ln]; ok {
-				style.TextColor = severityColor(d.Severity)
-			}
-			escape.StyleText(out, cr.lineNumber(ln+1), style)
+			escape.StyleText(out, cr.lineNumber(ln+1), cr.lineNumberStyle(ln))
 		}
 
 		lineHL := ln == cr.b.c().Line && !cr.b.noCurrentLineHL
@@ -125,6 +122,48 @@ func (cr *contentPrinter) render(out io.Writer) {
 		}
 	}
 
+}
+
+// lineNumberStyle returns the style of the line number: it shows the cursor line,
+// the most severe problem of the line, and how the line is changed since the
+// last commit. The problems are more important than the changes, so their color
+// wins, but the deletion underline is kept with them. The changed cursor line
+// keeps the color of its change and is made bold instead.
+func (cr *contentPrinter) lineNumberStyle(ln int) styles.TextStyle {
+	style := styles.TextStyle{TextColor: styles.DefaultColors.Suggestion}
+	current := ln == cr.b.c().Line
+	if current {
+		style.TextColor = styles.DefaultColors.LineSelected
+	}
+	if ln < len(cr.changes) {
+		change := cr.changes[ln]
+		if c := changeColor(change.Kind()); c != nil {
+			style.TextColor = c
+			style.Bold = current
+		}
+		if change.DeletedBelow() {
+			style.Underline = true
+			style.UnderlineColor = styles.DefaultColors.LineDeleted
+		}
+	}
+	if d, ok := cr.diags[ln]; ok {
+		style.TextColor = severityColor(d.Severity)
+	}
+	return style
+}
+
+// changeColor returns the line number color for the kind of change, nil for unchanged lines.
+func changeColor(kind LineChange) color.Color {
+	switch kind {
+	case LineInserted:
+		return styles.DefaultColors.LineInserted
+	case LineModified:
+		return styles.DefaultColors.LineModified
+	case LineWhitespace:
+		return styles.DefaultColors.LineWhitespace
+	default:
+		return nil
+	}
 }
 
 // renderActionMarker shows that the line can be engaged placing a marker in the last column.

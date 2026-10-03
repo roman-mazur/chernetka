@@ -119,6 +119,42 @@ type StructureSelector interface {
 	EnclosingSpan(span content.Span) (content.Span, bool)
 }
 
+// LineChangesProvider can be optionally implemented by BufferExtData to mark
+// how the lines of its buffer differ from another version of the file, like
+// the one committed to git. The line numbers are colored by the change kinds.
+type LineChangesProvider interface {
+	BufferExtData
+
+	// LineChanges returns the change of every line, indexed by line. It may be
+	// computed for an older version of the buffer content: it may be shorter or
+	// longer than the content, the lines past its end are unchanged. The result
+	// is read when the buffer is rendered, so it must not be built on every call.
+	LineChanges() []LineChange
+}
+
+// LineChange tells how a line differs from its other version. It's a LineChangeKind
+// possibly combined with the LineDeletedBelow flag.
+type LineChange uint8
+
+const (
+	LineUnchanged  LineChange = iota
+	LineInserted              // the line is new
+	LineModified              // the line replaces another one
+	LineWhitespace            // the line differs from the other version only in white space
+
+	// LineDeletedBelow marks the line right above the place where lines were deleted.
+	// The first line has it if the lines before it were deleted.
+	LineDeletedBelow LineChange = 1 << 7
+
+	lineChangeKindMask = LineDeletedBelow - 1
+)
+
+// Kind returns the change without the LineDeletedBelow flag.
+func (lc LineChange) Kind() LineChange { return lc & lineChangeKindMask }
+
+// DeletedBelow reports whether lines were deleted right below the line.
+func (lc LineChange) DeletedBelow() bool { return lc&LineDeletedBelow != 0 }
+
 // SyntaxHighlighter can be optionally implemented by BufferExtData.
 type SyntaxHighlighter interface {
 	BufferExtData
