@@ -144,6 +144,7 @@ type tsHighlighter struct {
 	grammar *tsGrammar
 	parser  *treesitter.Parser
 	tree    *treesitter.Tree
+	parsed  *source // the revision tree is parsed from
 
 	// changed are the ranges of the tree whose syntax changed with the last reparse,
 	// if it reused the tree of the previous revision (see changedLines).
@@ -187,6 +188,7 @@ func (h *tsHighlighter) reparse(src *source, edits []textEdit) error {
 	}
 	h.closeTree()
 	h.tree = tree
+	h.parsed = src
 	return nil
 }
 
@@ -273,6 +275,7 @@ func (h *tsHighlighter) closeTree() {
 		h.tree.Close()
 		h.tree = nil
 	}
+	h.parsed = nil
 }
 
 // inputEdit returns the tree-sitter edit of the text edit.

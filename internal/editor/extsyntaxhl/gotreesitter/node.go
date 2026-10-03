@@ -47,4 +47,21 @@ func (n Node) Start() Point { return point(C.ts_node_start_point(n.c)) }
 // End returns the position where the node ends.
 func (n Node) End() Point { return point(C.ts_node_end_point(n.c)) }
 
+// IsNull reports whether the node is missing, like the parent of the root node.
+func (n Node) IsNull() bool { return bool(C.ts_node_is_null(n.c)) }
+
+// Parent returns the node containing this one, or a null node for the root.
+func (n Node) Parent() Node { return Node{C.ts_node_parent(n.c)} }
+
+// ByteRange returns the byte offsets of the node start and end in the text.
+func (n Node) ByteRange() (start, end uint) {
+	return uint(C.ts_node_start_byte(n.c)), uint(C.ts_node_end_byte(n.c))
+}
+
+// NamedDescendantForByteRange returns the smallest named node within this one
+// that spans the start to end byte range.
+func (n Node) NamedDescendantForByteRange(start, end uint) Node {
+	return Node{C.ts_node_named_descendant_for_byte_range(n.c, C.uint32_t(start), C.uint32_t(end))}
+}
+
 func point(p C.TSPoint) Point { return Point{uint32(p.row), uint32(p.column)} }
