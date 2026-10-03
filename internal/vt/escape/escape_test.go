@@ -57,6 +57,43 @@ func TestColorText(t *testing.T) {
 	}
 }
 
+func TestStyleText_Underline(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		style styles.TextStyle
+		want  string
+	}{
+		{
+			name:  "underline",
+			style: styles.TextStyle{Underline: true},
+			want:  "\x1b[4mtest\x1b[0m",
+		},
+		{
+			name:  "colored underline",
+			style: styles.TextStyle{Underline: true, TextColor: color.White, UnderlineColor: color.RGBA{R: 255, A: 255}},
+			want:  "\x1b[4;38;2;255;255;255;58;2;255;0;0mtest\x1b[0m",
+		},
+		{
+			name:  "underline color without underline",
+			style: styles.TextStyle{TextColor: color.White, UnderlineColor: color.RGBA{R: 255, A: 255}},
+			want:  "\x1b[38;2;255;255;255mtest\x1b[0m",
+		},
+		{
+			name:  "bold underline",
+			style: styles.TextStyle{Bold: true, Underline: true},
+			want:  "\x1b[1;4mtest\x1b[0m",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			StyleText(&out, "test", tc.style)
+			if got := out.String(); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestStyleText(t *testing.T) {
 	var buf bytes.Buffer
 	buf.WriteString("\n")

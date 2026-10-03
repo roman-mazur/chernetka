@@ -6,12 +6,17 @@ import (
 	"rmazur.io/chernetka/internal/content/code"
 )
 
+// TextStyle defines how the text is rendered in the terminal.
 type TextStyle struct {
-	Bold   bool
-	Italic bool
+	Bold      bool
+	Italic    bool
+	Underline bool
 
 	TextColor color.Color
 	BgColor   color.Color
+	// UnderlineColor is the color of the underline if Underline is set. The terminals
+	// not supporting it underline with the text color.
+	UnderlineColor color.Color
 }
 
 func ResolveTokenStyle(t code.TokenType) TextStyle {

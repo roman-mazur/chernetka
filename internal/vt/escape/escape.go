@@ -76,6 +76,9 @@ func StyleTextSet(out io.Writer, style styles.TextStyle) bool {
 	if style.Italic {
 		writeStyle("3")
 	}
+	if style.Underline {
+		writeStyle("4")
+	}
 	if style.TextColor != nil {
 		writeStyle("38;2;")
 		write8bitColor(out, style.TextColor)
@@ -83,6 +86,10 @@ func StyleTextSet(out io.Writer, style styles.TextStyle) bool {
 	if style.BgColor != nil {
 		writeStyle("48;2;")
 		write8bitColor(out, style.BgColor)
+	}
+	if style.Underline && style.UnderlineColor != nil {
+		writeStyle("58;2;")
+		write8bitColor(out, style.UnderlineColor)
 	}
 
 	_, _ = io.WriteString(out, "m")
