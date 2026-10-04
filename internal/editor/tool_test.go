@@ -127,6 +127,18 @@ func TestEditor_ToolKeys(t *testing.T) {
 	})
 }
 
+func TestEditor_ToolKeys_EmptyList(t *testing.T) {
+	e, a, _ := toolTestEditor(t)
+	e.showTool(&ToolList{Title: "no references"})
+	// The keys found by the monkey test crashing the editor.
+	e.handleInput([]byte("\x1b[C\x1b[B\x1b[Fjhl$0G\r"))
+	checkTop(t, e, a, content.Position{})
+	e.handleInput([]byte("q"))
+	if e.toolBuf != nil {
+		t.Error("the empty list is not closed")
+	}
+}
+
 func TestEditor_ToolMouse(t *testing.T) {
 	e, a, b := toolTestEditor(t)
 	e.focusTool(false)

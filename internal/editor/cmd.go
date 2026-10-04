@@ -73,8 +73,12 @@ func screenColToRune(line string, col, tabSize int) int {
 }
 
 func (r RelMove) moveDx(b *Buffer) {
+	lines := b.Content.Lines()
+	if len(lines) == 0 {
+		return
+	}
 	c := b.c()
-	line := b.Content.Lines()[c.Line].String()
+	line := lines[c.Line].String()
 	d := r.Dx
 	for d > 0 && c.Col < len(line) {
 		c.Col = symbol.NextClusterEnd(line, c.Col)

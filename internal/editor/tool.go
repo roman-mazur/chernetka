@@ -233,6 +233,8 @@ func (e *Editor) toolInput(k input.Key) {
 		return
 	}
 	switch {
+	case buf.Content.Len() == 0:
+		// Nothing to select in an empty list, like "no references".
 	case k.Special == input.CursorMove:
 		buf.handleCursor(k.Cursor, k.Mod, &e.rPrefs)
 	case k.Special == input.Text && k.Mod == 0 && isToolMove(k.Rune):
