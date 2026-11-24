@@ -35,6 +35,11 @@
 - key bindings / commands registry
 - simplify prompts logic (too much state tracking and switching prompts)
 
+- fix the jump after the focus in: scroll in the background, click a line, the view jumps so the old cursor line is at the top
+  (render resets `noKeyboard` after each frame, so the next frame without input scrolls to the cursor;
+  also, the off-screen cursor is drawn clamped to the edge);
+  keep it simple, `noKeyboard` must not need clearing in every non-key path (bracketed paste)
+
 - [x] Right col after return (understand tabs)
 
 - multiple cursors
