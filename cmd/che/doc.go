@@ -26,9 +26,11 @@
 // Each terminal tab has its own main editor and che-img: the directory browser opens files
 // in the main editor of its tab. In Ghostty, the tab is the one selected when che starts;
 // the panes che creates remember their tab in the CHE_TAB environment variable.
+// In tmux on Linux, a tab is the tmux window of the pane che runs in.
 // In other terminals, all the tabs share one main editor and one che-img.
 //
-// The new panes are split with Ghostty on macOS only. Elsewhere, the directory browser
+// The new panes are split with Ghostty on macOS and with tmux (3.2 or newer) on Linux.
+// The panes split with tmux are closed when their process exits. Elsewhere, the directory browser
 // opens the files itself, and che-img and the command proxies are to be started in other
 // panes by hand (che-img, che -exeproxy go-run for the Go line actions, and
 // che -exeproxy git-diff for Ctrl+D).

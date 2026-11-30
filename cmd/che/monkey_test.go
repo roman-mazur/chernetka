@@ -88,7 +88,8 @@ func TestMonkey(t *testing.T) {
 // monkeyEnv returns the environment of the tested processes without HOME, which is
 // set per run: the logs and the sockets of che are kept in a temporary directory.
 // The Go environment of the user is kept for the language server.
-// Panes are never opened in the user's terminal: osascript is replaced with a failing stub.
+// Panes are never opened in the user's terminal: osascript is replaced with a failing stub,
+// and the tmux variables are removed.
 func monkeyEnv(t *testing.T) []string {
 	t.Helper()
 	goVarNames := []string{"GOPATH", "GOMODCACHE", "GOCACHE", "GOENV"}
@@ -105,7 +106,7 @@ func monkeyEnv(t *testing.T) []string {
 	var env []string
 	for _, kv := range os.Environ() {
 		switch k, _, _ := strings.Cut(kv, "="); k {
-		case "HOME", "PATH", "TERM", "TERM_PROGRAM", "CHE_TAB", "CHEDEBUG", "GOPATH", "GOMODCACHE", "GOCACHE", "GOENV":
+		case "HOME", "PATH", "TERM", "TERM_PROGRAM", "TMUX", "TMUX_PANE", "CHE_TAB", "CHEDEBUG", "GOPATH", "GOMODCACHE", "GOCACHE", "GOENV":
 		default:
 			env = append(env, kv)
 		}
