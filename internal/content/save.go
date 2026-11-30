@@ -49,7 +49,7 @@ func Save(content Document, dst string) (fingerprint string, err error) {
 	}
 
 	fingerprint = encodeFingerprint(hasher.Sum(nil))
-	return fingerprint, os.Rename(f.Name(), dst)
+	return fingerprint, replaceFile(f.Name(), dst)
 }
 
 const (
