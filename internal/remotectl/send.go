@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"syscall"
 )
 
 // CommandData encodes an action that can be sent to a Server.
@@ -20,6 +21,8 @@ type Sender struct {
 	requests chan req
 }
 
+// Client connects to the server listening on the endpoint.
+// The error is os.ErrNotExist if there is none, including when the socket file is left by a killed process.
 func Client(ep Endpoint) (*Sender, error) {
 	p, err := ep.path()
 	if err != nil {
@@ -30,7 +33,7 @@ func Client(ep Endpoint) (*Sender, error) {
 	if err != nil {
 		// Windows reports a refused connection when there is no socket file.
 		if !errors.Is(err, os.ErrNotExist) {
-			if _, statErr := os.Stat(p); errors.Is(statErr, os.ErrNotExist) {
+			if _, statErr := os.Stat(p); errors.Is(statErr, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
 				err = fmt.Errorf("%w: %w", err, os.ErrNotExist)
 			}
 		}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -204,6 +205,16 @@ func TestNewServer_StaleSocket(t *testing.T) {
 	}
 	l.(*net.UnixListener).SetUnlinkOnClose(false)
 	_ = l.Close()
+
+	// The client should know that a server is to be started.
+	if s, err := Client(ep); !errors.Is(err, os.ErrNotExist) {
+		if err == nil {
+			_ = s.Close()
+		}
+		if runtime.GOOS != "windows" {
+			t.Errorf("Client with a stale socket: %v, want os.ErrNotExist", err)
+		}
+	}
 
 	commands := startServer(t, ep)
 	send(t, connect(t, ep), CommandData{Action: "open"})
