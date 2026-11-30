@@ -15,8 +15,6 @@ import (
 )
 
 func init() {
-	// Before the grammar is prepared: the allocator is not switched safely while the core runs.
-	treesitter.UseLibcAllocator()
 	go goGrammar.prepare()
 }
 
@@ -100,11 +98,9 @@ func (g *tsGrammar) prepare() error {
 			query.Write(text)
 			query.WriteByte('\n')
 		}
-		// NewQuery returns a concrete *QueryError rather than an error, so it
-		// has to be nil checked before being treated as one.
-		compiled, queryErr := treesitter.NewQuery(g.lang, query.String())
-		if queryErr != nil {
-			g.err = fmt.Errorf("highlight query: %s", queryErr.Error())
+		compiled, err := treesitter.NewQuery(g.lang, query.String())
+		if err != nil {
+			g.err = fmt.Errorf("highlight query: %w", err)
 			return
 		}
 		g.compiled = compiled
@@ -165,9 +161,8 @@ func (h *tsHighlighter) reparse(src *source, edits []textEdit) error {
 		return err
 	}
 	if h.parser == nil {
-		parser := treesitter.NewParser()
-		if err := parser.SetLanguage(h.grammar.lang); err != nil {
-			parser.Close()
+		parser, err := treesitter.NewParser(h.grammar.lang)
+		if err != nil {
 			h.closeTree()
 			return err
 		}
@@ -185,10 +180,10 @@ func (h *tsHighlighter) reparse(src *source, edits []textEdit) error {
 		h.closeTree()
 		old = nil
 	}
-	tree := h.parser.ParseBuffer([]byte(src.text), old)
+	tree := h.parser.Parse([]byte(src.text), old)
 	h.changed, h.changedKnown = nil, false
 	if old != nil && tree != nil {
-		h.changed, h.changedKnown = old.ChangedRanges(tree), true
+		h.changed, h.changedKnown = tree.ChangedRanges(old), true
 	}
 	h.closeTree()
 	h.tree = tree
@@ -201,7 +196,7 @@ func (h *tsHighlighter) changedLines() (lines [][2]int, ok bool) {
 		return nil, false
 	}
 	for _, r := range h.changed {
-		lines = append(lines, [2]int{int(r.StartPoint.Row), int(r.EndPoint.Row)})
+		lines = append(lines, [2]int{int(r.Start.Row), int(r.End.Row)})
 	}
 	return lines, true
 }
@@ -218,12 +213,12 @@ func (h *tsHighlighter) expandLines(first, last int) (int, int) {
 	for root.ChildCount() == 1 {
 		root = root.Child(0)
 	}
-	n := int(root.ChildCount())
+	n := root.ChildCount()
 	// The first child ending on the first line or after it.
-	i := sort.Search(n, func(i int) bool { return int(root.Child(uint(i)).EndPosition().Row) >= first })
+	i := sort.Search(n, func(i int) bool { return int(root.Child(i).End().Row) >= first })
 	for ; i < n; i++ {
-		child := root.Child(uint(i))
-		start, end := int(child.StartPosition().Row), int(child.EndPosition().Row)
+		child := root.Child(i)
+		start, end := int(child.Start().Row), int(child.End().Row)
 		if start > last {
 			break
 		}
@@ -234,51 +229,30 @@ func (h *tsHighlighter) expandLines(first, last int) (int, int) {
 
 // spansOfLines implements incrementalHighlighter.
 func (h *tsHighlighter) spansOfLines(src *source, first, last int) iter.Seq[code.Token] {
-	return h.querySpans(src, func(c *treesitter.QueryCursor) {
-		c.SetPointRange(treesitter.NewPoint(uint(first), 0), treesitter.NewPoint(uint(last+1), 0))
-	})
+	r := treesitter.Range{Start: treesitter.Point{Row: uint32(first)}, End: treesitter.Point{Row: uint32(last + 1)}}
+	return h.querySpans(src, &r)
 }
 
 func (h *tsHighlighter) spans(src *source) iter.Seq[code.Token] {
 	return h.querySpans(src, nil)
 }
 
-// querySpans runs the highlight query, over the part of the document set by the restrict
-// function if it's not nil.
-func (h *tsHighlighter) querySpans(src *source, restrict func(*treesitter.QueryCursor)) iter.Seq[code.Token] {
-	// The cursor lives as long as the iteration does: it's closed when the
-	// iteration ends, not when spans returns.
+// querySpans runs the highlight query, over the range if it's not nil.
+func (h *tsHighlighter) querySpans(src *source, r *treesitter.Range) iter.Seq[code.Token] {
 	return func(yield func(code.Token) bool) {
 		if h.tree == nil {
 			return
 		}
-		root := h.tree.RootNode()
-		if root == nil {
-			return
+		captures := h.grammar.compiled.Captures(h.tree, []byte(src.text))
+		if r != nil {
+			captures = h.grammar.compiled.CapturesIn(h.tree, []byte(src.text), *r)
 		}
-
-		cursor := treesitter.NewQueryCursor()
-		defer cursor.Close()
-		if restrict != nil {
-			restrict(cursor)
-		}
-
-		captures := cursor.Captures(h.grammar.compiled, root, []byte(src.text))
-		for {
-			match, i := captures.Next()
-			if match == nil {
-				return
-			}
-			if int(i) >= len(match.Captures) {
-				continue
-			}
-			capture := match.Captures[i]
+		for capture := range captures {
 			token := h.grammar.tokenType(capture.Index)
 			if token == code.TtNothing {
 				continue
 			}
-			// Read now: Next reuses the match memory.
-			if !yield(tokenFromNode(&capture.Node, token)) {
+			if !yield(tokenFromCapture(capture, token)) {
 				return
 			}
 		}
@@ -302,27 +276,26 @@ func (h *tsHighlighter) closeTree() {
 }
 
 // inputEdit returns the tree-sitter edit of the text edit.
-func inputEdit(e textEdit) *treesitter.InputEdit {
+func inputEdit(e textEdit) treesitter.Edit {
 	point := func(p content.Position) treesitter.Point {
-		return treesitter.NewPoint(uint(p.Line), uint(p.Col))
+		return treesitter.Point{Row: uint32(p.Line), Column: uint32(p.Col)}
 	}
-	return &treesitter.InputEdit{
-		StartByte:      uint(e.StartByte),
-		OldEndByte:     uint(e.OldEndByte),
-		NewEndByte:     uint(e.NewEndByte),
+	return treesitter.Edit{
+		StartByte:      uint32(e.StartByte),
+		OldEndByte:     uint32(e.OldEndByte),
+		NewEndByte:     uint32(e.NewEndByte),
 		StartPosition:  point(e.StartPosition),
 		OldEndPosition: point(e.OldEndPosition),
 		NewEndPosition: point(e.NewEndPosition),
 	}
 }
 
-// tokenFromNode returns the token of the node. Tree-sitter columns are byte
+// tokenFromCapture returns the token of the captured node. Tree-sitter columns are byte
 // offsets, as the editor expects.
-func tokenFromNode(node *treesitter.Node, token code.TokenType) code.Token {
-	start, end := node.StartPosition(), node.EndPosition()
+func tokenFromCapture(c treesitter.Capture, token code.TokenType) code.Token {
 	return code.Token{
-		Start:     content.Position{Line: int(start.Row), Col: int(start.Column)},
-		End:       content.Position{Line: int(end.Row), Col: int(end.Column)},
+		Start:     content.Position{Line: int(c.Start.Row), Col: int(c.Start.Column)},
+		End:       content.Position{Line: int(c.End.Row), Col: int(c.End.Column)},
 		TokenType: token,
 	}
 }

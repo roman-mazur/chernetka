@@ -26,9 +26,11 @@
 // Each terminal tab has its own main editor and che-img: the directory browser opens files
 // in the main editor of its tab. In Ghostty, the tab is the one selected when che starts;
 // the panes che creates remember their tab in the CHE_TAB environment variable.
+// In tmux on Linux, a tab is the tmux window of the pane che runs in.
 // In other terminals, all the tabs share one main editor and one che-img.
 //
-// The new panes are split with Ghostty on macOS only. Elsewhere, the directory browser
+// The new panes are split with Ghostty on macOS and with tmux (3.2 or newer) on Linux.
+// The panes split with tmux are closed when their process exits. Elsewhere, the directory browser
 // opens the files itself, and che-img and the command proxies are to be started in other
 // panes by hand (che-img, che -exeproxy go-run for the Go line actions, and
 // che -exeproxy git-diff for Ctrl+D).
@@ -63,6 +65,7 @@
 //	A        enter insert mode at end of line
 //	o        open a new line below and enter insert mode
 //	x        delete the character under the cursor, or the selected text
+//	Delete   the same as x
 //	y        copy the selected text to the clipboard
 //	+ / =    increase tab width
 //	-        decrease tab width
@@ -77,9 +80,9 @@
 //	Ctrl+D   save the current file and show its git diff in a terminal pane on the right (in any mode);
 //	         the pane is opened once and reused for the next diff, like the pane of the Go line actions
 //	Ctrl+S   save the current buffer (in any mode)
-//	Ctrl+C   copy the selected text to the clipboard (in any mode)
-//	Ctrl+X   cut the selected text to the clipboard (in any mode)
-//	Ctrl+V   paste the clipboard text, replacing the selection (in any mode)
+//	Ctrl+C   copy the selected text to the clipboard (in any mode); also Ctrl+Insert
+//	Ctrl+X   cut the selected text to the clipboard (in any mode); also Shift+Delete
+//	Ctrl+V   paste the clipboard text, replacing the selection (in any mode); also Shift+Insert
 //	Ctrl+Z   undo the last change (in any mode)
 //	Ctrl+Shift+Z
 //	         redo the undone change (in any mode, in a terminal supporting the kitty keyboard
@@ -121,6 +124,8 @@
 //	Shift+Tab  unindent the selected lines, or the cursor line without a selection
 //	Backspace  delete the character before the cursor;
 //	           if at column 0, join the line with the one above
+//	Delete     delete the character after the cursor;
+//	           if at the line end, join the line with the one below
 //	Enter      split the line at the cursor, keeping its indentation on the new line
 //	           (taken from the line above if the line is empty; one level deeper after
 //	           an opening bracket, a closing bracket right after the cursor goes below)

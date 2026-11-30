@@ -432,7 +432,7 @@ func TestIncrementalSpans(t *testing.T) {
 		{"edited.yaml", "../../../.github/workflows/test.yml", []uint64{0, 1, 2}},
 		{"edited.cue", "../../ci/test.cue", []uint64{0, 1, 2}},
 		{"edited.sh", "../../ci/fuzz/check.sh", []uint64{0, 1, 2}},
-		{"edited.c", "gotreesitter/allocator.c", []uint64{0, 1, 2}},
+		{"edited.c", "gotreesitter/src/tree.c", []uint64{0, 1, 2}},
 		{"edited.json", "", []uint64{0, 1, 2}},
 	} {
 		text := `{"a": [1, "two", {"b": null}], "c": {"d": [true, false]}}`
