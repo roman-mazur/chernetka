@@ -156,19 +156,24 @@ func TestCUEHighlight(t *testing.T) {
 	doc.check(t, highlighterOf(t, buf, ext))
 }
 
-// TestCUEErrorRecovery checks the input the core v0.25.0 never finished parsing
-// with the CUE grammar.
+// TestCUEErrorRecovery checks the inputs the core never finished parsing with the CUE grammar.
 func TestCUEErrorRecovery(t *testing.T) {
-	const text = "{R(z&["
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		openDoc(t, "recovery.cue", text)
-	}()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("parsing does not finish")
+	for _, tc := range []struct{ name, text string }{
+		{"core v0.25.0", "{R(z&["},
+		{"core before v0.27.1", strings.Repeat("\n", 23) + "}}}}\n\n\n\n\x00 \n\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				openDoc(t, "recovery.cue", tc.text)
+			}()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("parsing does not finish")
+			}
+		})
 	}
 }
 
@@ -535,7 +540,7 @@ func TestQueriesParse(t *testing.T) {
 			t.Fatalf("%s is not highlighted", path)
 		}
 		doc.ensureParsed()
-		if tree := doc.hl.(*tsHighlighter).tree; tree == nil || tree.RootNode().HasError() {
+		if tree := doc.hl.(*tsHighlighter).tree; tree == nil || tree.HasError() {
 			t.Errorf("%s doesn't parse as a tree-sitter query", path)
 		}
 	}
