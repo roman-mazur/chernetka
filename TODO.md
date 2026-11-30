@@ -29,7 +29,7 @@
 - store and visualize local history based on change.History (to define where to persist)
 - quick open on large repos (Chromium, AOSP): lift the 20k files cap, cache the list, match faster off the UI loop
 
-- Windows and Linux support for spawning the main editor in a new pane
+- Windows support for spawning the main editor in a new pane, and Linux support outside tmux
 - Allow selecting the path in the status bar to copy
 - code structure selection
 - key bindings / commands registry
