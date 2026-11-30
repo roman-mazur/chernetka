@@ -14,8 +14,6 @@ import (
 )
 
 func init() {
-	// Before the grammar is prepared: the allocator is not switched safely while the core runs.
-	treesitter.UseLibcAllocator()
 	go goGrammar.prepare()
 }
 
@@ -99,11 +97,9 @@ func (g *tsGrammar) prepare() error {
 			query.Write(text)
 			query.WriteByte('\n')
 		}
-		// NewQuery returns a concrete *QueryError rather than an error, so it
-		// has to be nil checked before being treated as one.
-		compiled, queryErr := treesitter.NewQuery(g.lang, query.String())
-		if queryErr != nil {
-			g.err = fmt.Errorf("highlight query: %s", queryErr.Error())
+		compiled, err := treesitter.NewQuery(g.lang, query.String())
+		if err != nil {
+			g.err = fmt.Errorf("highlight query: %w", err)
 			return
 		}
 		g.compiled = compiled
@@ -159,9 +155,8 @@ func (h *tsHighlighter) reparse(src *source, edits []textEdit) error {
 		return err
 	}
 	if h.parser == nil {
-		parser := treesitter.NewParser()
-		if err := parser.SetLanguage(h.grammar.lang); err != nil {
-			parser.Close()
+		parser, err := treesitter.NewParser(h.grammar.lang)
+		if err != nil {
 			h.closeTree()
 			return err
 		}
@@ -179,43 +174,23 @@ func (h *tsHighlighter) reparse(src *source, edits []textEdit) error {
 		h.closeTree()
 		old = nil
 	}
-	tree := h.parser.ParseBuffer([]byte(src.text), old)
+	tree := h.parser.Parse([]byte(src.text), old)
 	h.closeTree()
 	h.tree = tree
 	return nil
 }
 
 func (h *tsHighlighter) spans(src *source) iter.Seq[code.Token] {
-	// The cursor lives as long as the iteration does: it's closed when the
-	// iteration ends, not when spans returns.
 	return func(yield func(code.Token) bool) {
 		if h.tree == nil {
 			return
 		}
-		root := h.tree.RootNode()
-		if root == nil {
-			return
-		}
-
-		cursor := treesitter.NewQueryCursor()
-		defer cursor.Close()
-
-		captures := cursor.Captures(h.grammar.compiled, root, []byte(src.text))
-		for {
-			match, i := captures.Next()
-			if match == nil {
-				return
-			}
-			if int(i) >= len(match.Captures) {
-				continue
-			}
-			capture := match.Captures[i]
+		for capture := range h.grammar.compiled.Captures(h.tree, []byte(src.text)) {
 			token := h.grammar.tokenType(capture.Index)
 			if token == code.TtNothing {
 				continue
 			}
-			// Read now: Next reuses the match memory.
-			if !yield(tokenFromNode(&capture.Node, token)) {
+			if !yield(tokenFromCapture(capture, token)) {
 				return
 			}
 		}
@@ -239,27 +214,26 @@ func (h *tsHighlighter) closeTree() {
 }
 
 // inputEdit returns the tree-sitter edit of the text edit.
-func inputEdit(e textEdit) *treesitter.InputEdit {
+func inputEdit(e textEdit) treesitter.Edit {
 	point := func(p content.Position) treesitter.Point {
-		return treesitter.NewPoint(uint(p.Line), uint(p.Col))
+		return treesitter.Point{Row: uint32(p.Line), Column: uint32(p.Col)}
 	}
-	return &treesitter.InputEdit{
-		StartByte:      uint(e.StartByte),
-		OldEndByte:     uint(e.OldEndByte),
-		NewEndByte:     uint(e.NewEndByte),
+	return treesitter.Edit{
+		StartByte:      uint32(e.StartByte),
+		OldEndByte:     uint32(e.OldEndByte),
+		NewEndByte:     uint32(e.NewEndByte),
 		StartPosition:  point(e.StartPosition),
 		OldEndPosition: point(e.OldEndPosition),
 		NewEndPosition: point(e.NewEndPosition),
 	}
 }
 
-// tokenFromNode returns the token of the node. Tree-sitter columns are byte
+// tokenFromCapture returns the token of the captured node. Tree-sitter columns are byte
 // offsets, as the editor expects.
-func tokenFromNode(node *treesitter.Node, token code.TokenType) code.Token {
-	start, end := node.StartPosition(), node.EndPosition()
+func tokenFromCapture(c treesitter.Capture, token code.TokenType) code.Token {
 	return code.Token{
-		Start:     content.Position{Line: int(start.Row), Col: int(start.Column)},
-		End:       content.Position{Line: int(end.Row), Col: int(end.Column)},
+		Start:     content.Position{Line: int(c.Start.Row), Col: int(c.Start.Column)},
+		End:       content.Position{Line: int(c.End.Row), Col: int(c.End.Column)},
 		TokenType: token,
 	}
 }

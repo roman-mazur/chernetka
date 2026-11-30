@@ -10,7 +10,6 @@ tool (
 require (
 	github.com/google/go-cmp v0.7.0
 	github.com/kanrichan/resvg-go v0.0.1
-	github.com/mattn/go-pointer v0.0.1
 	github.com/rivo/uniseg v0.4.7
 	go.lsp.dev/jsonrpc2 v0.10.0
 	go.lsp.dev/pkg v0.0.0-20210717090340-384b27a52fb2
