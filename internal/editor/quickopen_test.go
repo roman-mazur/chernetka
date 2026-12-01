@@ -259,7 +259,7 @@ func TestEditor_QuickOpenInput(t *testing.T) {
 		}
 		input(e, "\r")
 		path := filepath.Join(root, "new.txt")
-		assertTop(t, e, path, ModeReview)
+		assertTop(t, e, path, ModeInsert)
 		if !e.Top().canEdit() {
 			t.Error("cannot edit the new file")
 		}
