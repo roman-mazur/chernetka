@@ -57,8 +57,8 @@ func (e *Editor) navigateHistory(forward bool) {
 
 // OpenFile opens a new file via Editor.OpenReader.
 // The buffer content is reloaded when the file is changed outside the editor.
-// If the file does not exist, an empty buffer is started: the file is created when it's saved,
-// together with its parent directories.
+// If the file does not exist, an empty buffer is started in the insert mode: the file is created
+// when it's saved, together with its parent directories.
 type OpenFile struct {
 	Path string
 }
@@ -76,6 +76,7 @@ func (of *OpenFile) DoOnEditor(e *Editor) {
 	if errors.Is(err, fs.ErrNotExist) {
 		buf := NewScratchBuffer()
 		buf.Path = of.Path
+		buf.setMode(ModeInsert) // There is nothing to review yet.
 		e.push(buf)
 		return
 	}

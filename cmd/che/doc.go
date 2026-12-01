@@ -215,8 +215,8 @@
 // Ctrl+N types :n in the command line, followed by the directory of the current file.
 // The path is relative to the project directory, and an absolute path can be typed too.
 // Enter starts a new buffer, or opens the file if it exists: the command line marks such
-// a path with (exists), and a directory with (dir). The file is written when the buffer
-// is saved, together with its missing parent directories.
+// a path with (exists), and a directory with (dir). The new buffer is in insert mode.
+// The file is written when the buffer is saved, together with its missing parent directories.
 //
 // In the directory tree, the path starts with the selected directory: the one under the cursor,
 // or the one holding the file under the cursor. The buffer is started in the main editor,
