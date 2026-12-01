@@ -12,10 +12,25 @@ type OpenFile interface {
 	OpenFile(p string)
 }
 
+// LoadFolder constructs a Document that represents the OS file system
+// at the specified path.
 func LoadFolder(dir string, open OpenFile) *FsContent {
 	fc := &FsContent{
 		rootPath: dir,
 		root:     os.DirFS(dir),
+		open:     open,
+	}
+	fc.insert(-1, ".")
+	return fc
+}
+
+// LoadFS constructs a Document that represents the provided (virtual) FS.
+// The OpenFile implementation is supposed to operate with the paths relevant
+// to the provided root FS.
+func LoadFS(root fs.FS, open OpenFile) *FsContent {
+	fc := &FsContent{
+		rootPath: ".",
+		root:     root,
 		open:     open,
 	}
 	fc.insert(-1, ".")

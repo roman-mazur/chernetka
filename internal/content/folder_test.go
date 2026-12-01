@@ -2,6 +2,7 @@ package content
 
 import (
 	"bufio"
+	"embed"
 	"errors"
 	"io/fs"
 	"os"
@@ -74,6 +75,26 @@ func TestLoadFolder(t *testing.T) {
 		}
 
 		openFile.lastPath = ""
+	}
+}
+
+//go:embed testdata/*.txt
+var testEmbeddedFS embed.FS
+
+func TestLoadFS(t *testing.T) {
+	var openFile testOpenFile
+	f := LoadFS(testEmbeddedFS, &openFile)
+	t.Log("before expand:", f.Lines())
+	if f.Len() != 1 {
+		t.Fatalf("unexpected lines len: %d", f.Len())
+	}
+	if name := f.Lines()[0].String(); name != "> testdata" {
+		t.Errorf("unexpected line name: %q", name)
+	}
+	f.Lines()[0].(LineAction).Engage()
+	t.Log("after expand:", f.Lines())
+	if f.Len() < 3 {
+		t.Errorf("unexpected length after expand: %d", f.Len())
 	}
 }
 
