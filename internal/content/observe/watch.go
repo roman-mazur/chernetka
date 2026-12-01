@@ -1,0 +1,168 @@
+// Package observe provides the means to read and watch content on the file system.
+package observe
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"rmazur.io/chernetka/internal/content"
+	"rmazur.io/watch/dirwatch"
+)
+
+// Update is a result of reading or watching a document from the file system.
+type Update struct {
+	Doc   content.Document
+	Error error
+}
+
+// Observer reads and watches the content. Its subscriptions share a file system watcher,
+// so a directory needed by several of them is watched once.
+//
+// The zero Observer does not watch: the content is read once, and the update channel is closed.
+type Observer struct {
+	watcher  *dirwatch.Watcher
+	watchErr error // why watcher could not be started
+
+	closeOnce sync.Once
+	done      chan struct{} // closed by Close
+}
+
+// NewObserver starts an Observer. If the file system watcher cannot be started, the content is
+// still read, and the subscriptions get the error. The errors that happen while watching are
+// passed to onError, which may be nil.
+func NewObserver(onError func(error)) *Observer {
+	o := &Observer{done: make(chan struct{})}
+	o.watcher, o.watchErr = dirwatch.New(onError)
+	return o
+}
+
+// Close stops watching and ends all the subscriptions, closing their channels.
+func (o *Observer) Close() (err error) {
+	o.closeOnce.Do(func() {
+		if o.done != nil {
+			close(o.done)
+		}
+		if o.watcher != nil {
+			err = o.watcher.Close()
+		}
+	})
+	return err
+}
+
+// isClosed reports whether Close was called.
+func (o *Observer) isClosed() bool {
+	select {
+	case <-o.done:
+		return true
+	default:
+		return false
+	}
+}
+
+// File produces a subscripton to the file content update.
+// The first document is sent on when the initial read from the file system is completed.
+// Provided context is used to cancel the subscripton.
+// A relative path is resolved once, when File is called.
+func (o *Observer) File(ctx context.Context, p string, debounce time.Duration) <-chan Update {
+	ch := make(chan Update, 1)
+	if ctx.Err() != nil || o.isClosed() {
+		close(ch)
+		return ch
+	}
+	p, err := filepath.Abs(p)
+	if err != nil {
+		ch <- Update{Error: err}
+		close(ch)
+		return ch
+	}
+	go o.observeFile(ctx, ch, p, debounce)
+	return ch
+}
+
+func (o *Observer) observeFile(ctx context.Context, ch chan Update, p string, debounce time.Duration) {
+	defer close(ch)
+
+	if ctx.Err() != nil {
+		return
+	}
+	lastFp := reloadFile(ch, p, "")
+
+	triggers := make(chan struct{}, 1)
+	triggers <- struct{}{} // Ensure a read after watch starts to not miss updates.
+
+	watchErr := o.watchErr
+	watching := false
+	if o.watcher != nil {
+		stop, err := o.watcher.WatchFile(p, debounce, func() {
+			deliver(triggers, struct{}{})
+		})
+		if err != nil {
+			watchErr = err
+		} else {
+			watching = true
+			defer stop()
+		}
+	}
+
+	if watchErr != nil && !o.isClosed() {
+		select {
+		// Avoid replacing the initial content update.
+		case ch <- Update{Error: watchErr}:
+		case <-ctx.Done():
+			return
+		case <-o.done:
+			return
+		}
+	}
+
+	for watching {
+		select {
+		case <-triggers:
+			lastFp = reloadFile(ch, p, lastFp)
+		case <-ctx.Done():
+			return
+		case <-o.done:
+			return
+		}
+	}
+}
+
+func reloadFile(ch chan Update, p string, lastFp string) string {
+	f, err := os.Open(p)
+	if err != nil {
+		deliver(ch, Update{Error: err})
+		return ""
+	}
+	defer f.Close()
+
+	ft, fp, err := content.LoadFullText(f)
+	if err != nil {
+		deliver(ch, Update{Error: err})
+		return ""
+	}
+
+	if lastFp != fp {
+		deliver(ch, Update{Doc: &file{Mutable: &ft, fp: fp}})
+	}
+	return fp
+}
+
+// deliver assumes it works with a buffered channel of 1 and replaces a value already buffered.
+// if buffer is empty, a new value is sent.
+func deliver[T any](ch chan T, v T) {
+	select {
+	case <-ch:
+	default:
+	}
+	ch <- v
+}
+
+type file struct {
+	content.Mutable
+	fp string
+}
+
+func (f *file) OriginFingerprint() string { return f.fp }
