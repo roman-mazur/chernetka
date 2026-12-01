@@ -25,12 +25,11 @@ type Line interface {
 	Len() int
 }
 
-// Observable is a document that can notify about changes that happen in other content.
-// For example, when a file is changed by some other process or a tree gets updated in background.
-type Observable interface {
+// Fingerprint is implemented by a Document that was read from some source providing the fingerpring of the original content.
+type Fingerprint interface {
 	Document
-	Observe() <-chan Document
-	Unobserve(<-chan Document)
+
+	OriginFingerprint() string
 }
 
 // Mutable is a Document that can be modified.
