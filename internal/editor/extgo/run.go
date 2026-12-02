@@ -2,7 +2,8 @@
 //
 // The line declaring a test function like "func TestName(t *testing.T)" in a _test.go file
 // can be engaged to run the test with go test, a benchmark like "func BenchmarkName(b *testing.B)"
-// is run with go test -bench, and the line declaring the main function
+// is run with go test -bench, the package clause of a _test.go file runs all the tests
+// of the package with go test, and the line declaring the main function
 // of a main package can be engaged to run the program with go run. The commands are passed
 // to a Runner in the directory of the file, after the editor saves the unsaved changes.
 package extgo
@@ -61,6 +62,12 @@ func (gf *goFile) LineAction(lineNumber int) content.LineAction {
 		return nil
 	}
 	text := lines[lineNumber].String()
+	if gf.test && strings.HasPrefix(text, "package ") {
+		if gf.pkgLine() != lineNumber {
+			return nil // Like in a raw string after the package clause.
+		}
+		return run{gf: gf, args: []string{"go", "test", "-v", "."}}
+	}
 	if !strings.HasPrefix(text, "func ") {
 		return nil // Most lines are not.
 	}
@@ -90,12 +97,20 @@ func isTestName(name string) bool {
 
 // pkg returns the name of the package from the first package clause of the file.
 func (gf *goFile) pkg() string {
-	for _, line := range gf.buf.Content.Lines() {
-		if m := pkgName.FindStringSubmatch(line.String()); m != nil {
-			return m[1]
-		}
+	if i := gf.pkgLine(); i >= 0 {
+		return pkgName.FindStringSubmatch(gf.buf.Content.Lines()[i].String())[1]
 	}
 	return ""
+}
+
+// pkgLine returns the index of the line with the first package clause of the file, or -1.
+func (gf *goFile) pkgLine() int {
+	for i, line := range gf.buf.Content.Lines() {
+		if pkgName.MatchString(line.String()) {
+			return i
+		}
+	}
+	return -1
 }
 
 // run passes the command to the Runner in the directory of the file.
