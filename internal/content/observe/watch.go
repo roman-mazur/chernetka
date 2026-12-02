@@ -82,6 +82,8 @@ func (o *Observer) File(ctx context.Context, p string, debounce time.Duration) <
 	return ch
 }
 
+func 
+
 func (o *Observer) observeFile(ctx context.Context, ch chan Update, p string, debounce time.Duration) {
 	defer close(ch)
 

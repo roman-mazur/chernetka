@@ -1,4 +1,4 @@
-package content
+package observe
 
 import (
 	"io/fs"
