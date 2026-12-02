@@ -108,7 +108,8 @@
 //
 // Go tests and programs: Enter on the line declaring a test like "func TestName(t *testing.T)"
 // runs it with go test, a benchmark like "func BenchmarkName(b *testing.B)" is run with
-// go test -bench, and Enter on "func main()" of a main package runs the program
+// go test -bench, Enter on the package clause of a _test.go file runs all the tests of the
+// package, and Enter on "func main()" of a main package runs the program
 // with go run. The command runs in the directory of the file in a terminal pane below: the pane
 // is opened once, and the next command interrupts the one still running there (like Ctrl+C,
 // it's killed if it does not exit in 2s) and reuses the pane, clearing it.

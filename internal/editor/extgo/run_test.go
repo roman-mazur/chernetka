@@ -77,11 +77,18 @@ func BenchmarkA(b *testing.B) {}
 func helper(t *testing.T) {}
   func TestIndented(t *testing.T) {}`,
 			want: map[int][]string{
+				0: {"go", "test", "-v", "."},
 				4: {"go", "test", "-v", "-run", "^TestA$", "."},
 				5: {"go", "test", "-v", "-run", "^Test$", "."},
 				6: {"go", "test", "-v", "-run", "^Test_b$", "."},
 				9: {"go", "test", "-v", "-run", "^$", "-benchmem", "-bench", "^BenchmarkA$", "."},
 			},
+		},
+		{
+			name: "external test package",
+			path: "a_test.go",
+			text: "// Tests.\npackage a_test\n\nconst s = `\npackage b\n`",
+			want: map[int][]string{1: {"go", "test", "-v", "."}},
 		},
 		{
 			name: "main",
@@ -93,7 +100,7 @@ func helper(t *testing.T) {}
 			name: "main in a test file",
 			path: "main_test.go",
 			text: "package main\n\nfunc main() {}",
-			want: map[int][]string{},
+			want: map[int][]string{0: {"go", "test", "-v", "."}},
 		},
 		{
 			name: "main of a library",
