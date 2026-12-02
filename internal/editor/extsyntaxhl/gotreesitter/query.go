@@ -167,9 +167,21 @@ type Capture struct {
 // Captures returns the captures of the matches in the tree of the text, in the order of the text.
 // The tree must not be edited or closed during the iteration.
 func (q *Query) Captures(tree *Tree, text []byte) iter.Seq[Capture] {
+	return q.captures(tree, text, nil)
+}
+
+// CapturesIn returns the captures of the matches that intersect the range, like Captures.
+func (q *Query) CapturesIn(tree *Tree, text []byte, r Range) iter.Seq[Capture] {
+	return q.captures(tree, text, &r)
+}
+
+func (q *Query) captures(tree *Tree, text []byte, r *Range) iter.Seq[Capture] {
 	return func(yield func(Capture) bool) {
 		cursor := C.ts_query_cursor_new()
 		defer C.ts_query_cursor_delete(cursor)
+		if r != nil {
+			C.ts_query_cursor_set_point_range(cursor, r.Start.c(), r.End.c())
+		}
 		C.ts_query_cursor_exec(cursor, q.c, C.ts_tree_root_node(tree.c))
 
 		var match C.TSQueryMatch
@@ -180,11 +192,7 @@ func (q *Query) Captures(tree *Tree, text []byte) iter.Seq[Capture] {
 				C.ts_query_cursor_remove_match(cursor, match.id)
 				continue
 			}
-			if !yield(Capture{
-				Index: uint32(capture.index),
-				Start: Point{uint32(capture.start.row), uint32(capture.start.column)},
-				End:   Point{uint32(capture.end.row), uint32(capture.end.column)},
-			}) {
+			if !yield(Capture{Index: uint32(capture.index), Start: point(capture.start), End: point(capture.end)}) {
 				return
 			}
 		}

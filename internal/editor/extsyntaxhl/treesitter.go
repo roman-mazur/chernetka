@@ -4,6 +4,7 @@ import (
 	"embed"
 	"fmt"
 	"iter"
+	"sort"
 	"strings"
 	"sync"
 	"unsafe"
@@ -143,6 +144,11 @@ type tsHighlighter struct {
 	grammar *tsGrammar
 	parser  *treesitter.Parser
 	tree    *treesitter.Tree
+
+	// changed are the ranges of the tree whose syntax changed with the last reparse,
+	// if it reused the tree of the previous revision (see changedLines).
+	changed      []treesitter.Range
+	changedKnown bool
 }
 
 func newTreeSitter(g *tsGrammar) func() highlighter {
@@ -175,17 +181,73 @@ func (h *tsHighlighter) reparse(src *source, edits []textEdit) error {
 		old = nil
 	}
 	tree := h.parser.Parse([]byte(src.text), old)
+	h.changed, h.changedKnown = nil, false
+	if old != nil && tree != nil {
+		h.changed, h.changedKnown = tree.ChangedRanges(old), true
+	}
 	h.closeTree()
 	h.tree = tree
 	return nil
 }
 
+// changedLines implements incrementalHighlighter.
+func (h *tsHighlighter) changedLines() (lines [][2]int, ok bool) {
+	if !h.changedKnown {
+		return nil, false
+	}
+	for _, r := range h.changed {
+		lines = append(lines, [2]int{int(r.Start.Row), int(r.End.Row)})
+	}
+	return lines, true
+}
+
+// expandLines implements incrementalHighlighter: the highlight query matches within the
+// top-level nodes, so a node that changed is highlighted again as a whole. The top-level
+// nodes are the children of the first node with several, like the declarations of a Go
+// file, or the pairs of the object holding a JSON document.
+func (h *tsHighlighter) expandLines(first, last int) (int, int) {
+	if h.tree == nil {
+		return first, last
+	}
+	root := h.tree.RootNode()
+	for root.ChildCount() == 1 {
+		root = root.Child(0)
+	}
+	n := root.ChildCount()
+	// The first child ending on the first line or after it.
+	i := sort.Search(n, func(i int) bool { return int(root.Child(i).End().Row) >= first })
+	for ; i < n; i++ {
+		child := root.Child(i)
+		start, end := int(child.Start().Row), int(child.End().Row)
+		if start > last {
+			break
+		}
+		first, last = min(first, start), max(last, end)
+	}
+	return first, last
+}
+
+// spansOfLines implements incrementalHighlighter.
+func (h *tsHighlighter) spansOfLines(src *source, first, last int) iter.Seq[code.Token] {
+	r := treesitter.Range{Start: treesitter.Point{Row: uint32(first)}, End: treesitter.Point{Row: uint32(last + 1)}}
+	return h.querySpans(src, &r)
+}
+
 func (h *tsHighlighter) spans(src *source) iter.Seq[code.Token] {
+	return h.querySpans(src, nil)
+}
+
+// querySpans runs the highlight query, over the range if it's not nil.
+func (h *tsHighlighter) querySpans(src *source, r *treesitter.Range) iter.Seq[code.Token] {
 	return func(yield func(code.Token) bool) {
 		if h.tree == nil {
 			return
 		}
-		for capture := range h.grammar.compiled.Captures(h.tree, []byte(src.text)) {
+		captures := h.grammar.compiled.Captures(h.tree, []byte(src.text))
+		if r != nil {
+			captures = h.grammar.compiled.CapturesIn(h.tree, []byte(src.text), *r)
+		}
+		for capture := range captures {
 			token := h.grammar.tokenType(capture.Index)
 			if token == code.TtNothing {
 				continue

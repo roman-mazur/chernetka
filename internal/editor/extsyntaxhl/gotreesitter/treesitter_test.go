@@ -121,3 +121,60 @@ func TestParseEdited(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+func TestCapturesIn(t *testing.T) {
+	const text = "[1,\n 2,\n 3]"
+	_, tree := parse(t, text)
+	q, err := treesitter.NewQuery(jsonLanguage(t), "(number) @n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := treesitter.Range{Start: treesitter.Point{Row: 1}, End: treesitter.Point{Row: 2}}
+	var got []string
+	for c := range q.CapturesIn(tree, []byte(text), r) {
+		got = append(got, fmt.Sprintf("%d:%d", c.Start.Row, c.Start.Column))
+	}
+	if want := []string{"1:1"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestChangedRanges(t *testing.T) {
+	p, old := parse(t, "[1,\n 2]")
+	// "2" becomes "{}", changing the syntax of the second line only.
+	old.Edit(treesitter.Edit{
+		StartByte: 5, OldEndByte: 6, NewEndByte: 7,
+		StartPosition:  treesitter.Point{Row: 1, Column: 1},
+		OldEndPosition: treesitter.Point{Row: 1, Column: 2},
+		NewEndPosition: treesitter.Point{Row: 1, Column: 3},
+	})
+	tree := p.Parse([]byte("[1,\n {}]"), old)
+	defer tree.Close()
+	got := tree.ChangedRanges(old)
+	if len(got) == 0 {
+		t.Fatal("no changed ranges")
+	}
+	for _, r := range got {
+		if r.Start.Row != 1 || r.End.Row != 1 {
+			t.Errorf("changed range %+v is not on the second line", r)
+		}
+	}
+}
+
+func TestNode(t *testing.T) {
+	_, tree := parse(t, "[1,\n 22]")
+	root := tree.RootNode()
+	if n := root.ChildCount(); n != 1 {
+		t.Fatalf("the document has %d children, want 1", n)
+	}
+	array := root.Child(0)
+	var got []string
+	for i := range array.ChildCount() {
+		c := array.Child(i)
+		got = append(got, fmt.Sprintf("%d:%d-%d:%d", c.Start().Row, c.Start().Column, c.End().Row, c.End().Column))
+	}
+	want := []string{"0:0-0:1", "0:1-0:2", "0:2-0:3", "1:1-1:3", "1:3-1:4"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
