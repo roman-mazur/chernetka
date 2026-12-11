@@ -75,7 +75,7 @@ func Sprint(data Document, i, j int) string {
 // IsText returns true if the document holds text. It's false for a file system document, for example.
 func IsText(d Document) bool {
 	switch d.(type) {
-	case *FsContent, *ErrorContent:
+	case *ErrorContent:
 		return false
 	}
 	lines := d.Lines()

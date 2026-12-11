@@ -6,6 +6,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	. "rmazur.io/chernetka/internal/content"
 )
 
 type OpenFile interface {
@@ -38,13 +40,18 @@ func LoadFS(root fs.FS, open OpenFile) *FsContent {
 }
 
 // FsContent implements the content Document for a particular directory path.
+//
+// The content returned by Observer.Dir watches the directories it shows: the root, and the
+// expanded ones. The changes are applied by ApplyChanges.
 type FsContent struct {
 	rootPath string
 	root     fs.FS
 	open     OpenFile
 
-	entries []fs.DirEntry
-	lines   []Line
+	lines []Line
+
+	watch   *folderWatch // nil if not watched
+	rootSub *dirSub      // watches the root
 }
 
 // RootPath returns the directory the content was loaded from.
@@ -64,9 +71,9 @@ func (fc *FsContent) DirAt(line int) string {
 	return fl.dir
 }
 
-// ExpandedDirs returns the directories whose entries are listed, as slash-separated paths
+// expandedDirs returns the directories whose entries are listed, as slash-separated paths
 // relative to the root. The root (".") is always expanded.
-func (fc *FsContent) ExpandedDirs() []string {
+func (fc *FsContent) expandedDirs() []string {
 	dirs := []string{"."}
 	for _, l := range fc.lines {
 		if fl := l.(*fsEntryLine); fl.isDir() && fl.expIdx == 1 {
@@ -76,62 +83,9 @@ func (fc *FsContent) ExpandedDirs() []string {
 	return dirs
 }
 
-// DirEntries returns the sorted names of the entries listed for the directory, a slash-separated
-// path relative to the root, as the ones returned by ExpandedDirs.
-func (fc *FsContent) DirEntries(dir string) []string {
-	var names []string
-	for _, l := range fc.lines {
-		if fl := l.(*fsEntryLine); fl.dir == dir && fl.entry != nil {
-			names = append(names, fl.entry.Name())
-		}
-	}
-	slices.Sort(names)
-	return names
-}
-
-// SyncState ensures that FsContent has all the dirs expanded as in the origin.
-func (fc *FsContent) SyncState(origin *FsContent) {
-	if fc.rootPath != origin.rootPath {
-		return
-	}
-	// We assume the same order between to FsContent entries; fc is collapsed; origin may be expanded.
-	i, j := 0, 0
-	for j < len(origin.lines) {
-		o := origin.lines[j].(*fsEntryLine)
-		var c *fsEntryLine
-		if i < len(fc.lines) {
-			c = fc.lines[i].(*fsEntryLine)
-		}
-		if c.samePath(o) {
-			i++
-			j++
-			continue
-		}
-
-		if (c == nil && o.level > 0) || (c != nil && o.level > c.level) {
-			prev := fc.lines[i-1].(*fsEntryLine)
-			if prev.isDir() {
-				prev.Engage()
-				if i < len(fc.lines) {
-					c = fc.lines[i].(*fsEntryLine)
-				}
-			}
-			if c.samePath(o) {
-				i++
-				j++
-				continue
-			}
-		}
-
-		if c != nil && c.name() < o.name() {
-			i++
-		} else {
-			j++
-		}
-	}
-}
-
-func (fc *FsContent) insert(pos int, dirPath string) {
+// insert lists the directory after the line at pos. It returns the listed entries, or nil if
+// the directory cannot be read: an error is shown then.
+func (fc *FsContent) insert(pos int, dirPath string) []fs.DirEntry {
 	level := 0
 	if pos >= 0 && pos < len(fc.lines) {
 		level = fc.lines[pos].(*fsEntryLine).level + 1
@@ -140,18 +94,9 @@ func (fc *FsContent) insert(pos int, dirPath string) {
 	entries, err := fs.ReadDir(fc.root, dirPath)
 	if err != nil {
 		fc.insertLines(pos+1, []Line{&fsEntryLine{dir: dirPath, err: err, pos: pos + 1, level: level}})
-		return
+		return nil
 	}
-
-	slices.SortFunc(entries, func(a, b fs.DirEntry) int {
-		if a.IsDir() && !b.IsDir() {
-			return -1
-		}
-		if b.IsDir() && !a.IsDir() {
-			return 1
-		}
-		return strings.Compare(a.Name(), b.Name())
-	})
+	sortEntries(entries)
 
 	lines := make([]Line, len(entries))
 	for i, entry := range entries {
@@ -164,6 +109,20 @@ func (fc *FsContent) insert(pos int, dirPath string) {
 		}
 	}
 	fc.insertLines(pos+1, lines)
+	return entries
+}
+
+// sortEntries puts the directories first, sorting by the name.
+func sortEntries(entries []fs.DirEntry) {
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int {
+		if a.IsDir() && !b.IsDir() {
+			return -1
+		}
+		if b.IsDir() && !a.IsDir() {
+			return 1
+		}
+		return strings.Compare(a.Name(), b.Name())
+	})
 }
 
 func (fc *FsContent) insertLines(pos int, lines []Line) {
@@ -181,6 +140,7 @@ func (fc *FsContent) collapse(pos int) {
 	end := pos + 1
 	for ; end < len(fc.lines) && fc.lines[end].(*fsEntryLine).level > level; end++ {
 	}
+	unwatch(fc.lines[pos+1 : end])
 	fc.lines = slices.Delete(fc.lines, pos+1, end)
 
 	removedLen := end - pos - 1
@@ -205,7 +165,8 @@ type fsEntryLine struct {
 	err   error // error to display
 	entry fs.DirEntry
 
-	fc *FsContent
+	fc  *FsContent
+	sub *dirSub // watches the expanded directory, nil if it's collapsed or not watched
 
 	// mutable state, depends on the Engage action
 	display []byte
@@ -256,6 +217,9 @@ func (fl *fsEntryLine) Engage() {
 	if fl.err != nil || fl.fc == nil {
 		return
 	}
+	if fl.pos >= len(fl.fc.lines) || fl.fc.lines[fl.pos] != fl {
+		return // Removed from the listing by ApplyChanges.
+	}
 
 	if !fl.entry.IsDir() {
 		if open := fl.fc.open; open != nil {
@@ -267,8 +231,32 @@ func (fl *fsEntryLine) Engage() {
 	fl.expIdx = 1 - fl.expIdx
 	switch fl.expIdx {
 	case 0:
+		unwatch([]Line{fl})
 		fl.fc.collapse(fl.pos)
 	case 1:
-		fl.fc.insert(fl.pos, path.Join(fl.dir, fl.entry.Name()))
+		dir := path.Join(fl.dir, fl.entry.Name())
+		if entries := fl.fc.insert(fl.pos, dir); entries != nil && fl.fc.watch != nil {
+			fl.sub = fl.fc.watch.subscribe(dir, keysOf(entries), fl.fc.parentSub(fl))
+		}
+	}
+}
+
+// parentSub returns the subscription of the directory that lists the line.
+func (fc *FsContent) parentSub(fl *fsEntryLine) *dirSub {
+	for i := fl.pos - 1; i >= 0; i-- {
+		if p := fc.lines[i].(*fsEntryLine); p.level < fl.level {
+			return p.sub
+		}
+	}
+	return fc.rootSub
+}
+
+// unwatch stops watching the directories expanded on the lines.
+func unwatch(lines []Line) {
+	for _, l := range lines {
+		if fl := l.(*fsEntryLine); fl.sub != nil {
+			fl.sub.cancel()
+			fl.sub = nil
+		}
 	}
 }

@@ -3,13 +3,13 @@ package observe
 import (
 	"bufio"
 	"embed"
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	. "rmazur.io/chernetka/internal/content"
 )
 
 func TestLoadFolder(t *testing.T) {
@@ -98,60 +98,6 @@ func TestLoadFS(t *testing.T) {
 	}
 }
 
-func TestFsContent_SyncState(t *testing.T) {
-	var openFile testOpenFile
-	const samplePath = "testdata/dirs/sample1"
-	origin := LoadFolder(samplePath, &openFile)
-
-	t.Log("expand child 2")
-	origin.Lines()[2].(LineAction).Engage()
-	t.Log("expand child 1")
-	origin.Lines()[1].(LineAction).Engage()
-	t.Log("expand child 11")
-	origin.Lines()[2].(LineAction).Engage()
-
-	expectedStructure := []struct {
-		name string
-		dir  bool
-	}{
-		{"child-empty", true},
-		{"child1", true},
-		{"child11", true},
-		{"fulltext-1.txt", false},
-		{"fulltext-empty-0.txt", false},
-		{"fulltext-example-3.txt", false},
-		{"child2", true},
-		{"fulltext-1.txt", false},
-		{"fulltext-example-3.txt", false},
-	}
-	lines := origin.Lines()
-	t.Log("current state", lines)
-
-	verifyStructure := func(origin *FsContent) {
-		t.Helper()
-		if len(expectedStructure) != origin.Len() {
-			t.Errorf("length mismatch: expected %d, got %d", len(expectedStructure), origin.Len())
-		}
-		for i, entry := range expectedStructure {
-			if !strings.Contains(lines[i].String(), entry.name) {
-				t.Errorf("line %d: expected to contain %q, got %q", i, entry.name, lines[i])
-			}
-		}
-	}
-	verifyStructure(origin)
-
-	fc := LoadFolder(samplePath, &openFile)
-	fc.SyncState(origin)
-	t.Log("synced state", fc.Lines())
-	verifyStructure(fc)
-
-	t.Log("open", expectedStructure[3].name)
-	fc.Lines()[3].(LineAction).Engage()
-	if filepath.Base(openFile.lastPath) != expectedStructure[3].name {
-		t.Errorf("expected to open %q, got %q", expectedStructure[3].name, openFile.lastPath)
-	}
-}
-
 func TestFsContent_DirAt(t *testing.T) {
 	fc := LoadFolder("testdata/dirs/sample1", nil)
 	if fc.RootPath() != "testdata/dirs/sample1" {
@@ -181,36 +127,6 @@ func TestFsContent_DirAt_RootFile(t *testing.T) {
 	}
 }
 
-// TestFsContent_SyncState_Error covers the directory being removed while its content is displayed.
-func TestFsContent_SyncState_Error(t *testing.T) {
-	var openFile testOpenFile
-	origin := LoadFolder("testdata/dirs/sample1", &openFile)
-	origin.Lines()[1].(LineAction).Engage()
-	missing := LoadFolder("testdata/dirs/missing", &openFile)
-	// The message is platform specific.
-	_, readErr := fs.ReadDir(os.DirFS("testdata/dirs/missing"), ".")
-	if readErr == nil {
-		t.Fatal("missing directory exists")
-	}
-	notExist := errors.Unwrap(readErr).Error()
-
-	confirmMissinState := func() {
-		if missing.Len() != 1 || !strings.Contains(missing.Lines()[0].String(), notExist) {
-			t.Errorf("missing directory content: %v", missing.Lines())
-		}
-	}
-	confirmMissinState()
-
-	missing.SyncState(origin)
-	confirmMissinState()
-
-	fc := LoadFolder("testdata/dirs/sample1", &openFile)
-	fc.SyncState(missing)
-	if fc.Len() != 4 {
-		t.Errorf("synced content length = %d, want 4 collapsed entries", fc.Len())
-	}
-}
-
 type testOpenFile struct {
 	lastPath string
 }
@@ -236,7 +152,7 @@ func TestFsContent_ExpandedDirs(t *testing.T) {
 	fc := LoadFolder("testdata/dirs/sample1", nil)
 	check := func(t *testing.T, want ...string) {
 		t.Helper()
-		if got := fc.ExpandedDirs(); !slices.Equal(got, want) {
+		if got := fc.expandedDirs(); !slices.Equal(got, want) {
 			t.Errorf("shown dirs %q, want %q", got, want)
 		}
 	}
@@ -254,9 +170,6 @@ func TestFsContent_ExpandedDirs(t *testing.T) {
 	engage("child1")
 	engage("child2")
 	check(t, ".", "child1", "child2")
-	if got, want := fc.DirEntries("child1"), []string{"child11", "fulltext-empty-0.txt", "fulltext-example-3.txt"}; !slices.Equal(got, want) {
-		t.Errorf("entries of child1 %q, want %q", got, want)
-	}
 	engage("child1")
 	check(t, ".", "child2")
 }

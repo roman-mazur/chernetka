@@ -24,7 +24,8 @@ type Update struct {
 // The zero Observer does not watch: the content is read once, and the update channel is closed.
 type Observer struct {
 	watcher  *dirwatch.Watcher
-	watchErr error // why watcher could not be started
+	watchErr error       // why watcher could not be started
+	onError  func(error) // may be nil
 
 	closeOnce sync.Once
 	done      chan struct{} // closed by Close
@@ -34,7 +35,7 @@ type Observer struct {
 // still read, and the subscriptions get the error. The errors that happen while watching are
 // passed to onError, which may be nil.
 func NewObserver(onError func(error)) *Observer {
-	o := &Observer{done: make(chan struct{})}
+	o := &Observer{done: make(chan struct{}), onError: onError}
 	o.watcher, o.watchErr = dirwatch.New(onError)
 	return o
 }
@@ -81,8 +82,6 @@ func (o *Observer) File(ctx context.Context, p string, debounce time.Duration) <
 	go o.observeFile(ctx, ch, p, debounce)
 	return ch
 }
-
-func 
 
 func (o *Observer) observeFile(ctx context.Context, ch chan Update, p string, debounce time.Duration) {
 	defer close(ch)
