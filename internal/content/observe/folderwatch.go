@@ -205,8 +205,9 @@ func (w *folderWatch) run(ctx context.Context, sub *dirSub, listed []entryKey, p
 	}()
 
 	sub.reread() // The directory might be changed before the watch started.
-	stop, err := w.watcher.WatchDir(filepath.Join(w.root, filepath.FromSlash(sub.dir)), w.debounce, func([]string) {
-		sub.reread()
+	dir := filepath.Join(w.root, filepath.FromSlash(sub.dir))
+	stop, err := startWatch(ctx, nil, dir, w.debounce, func() (func(), error) {
+		return w.watcher.WatchDir(dir, w.debounce, func([]string) { sub.reread() })
 	})
 	if err != nil {
 		if parent != nil {

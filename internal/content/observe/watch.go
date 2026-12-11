@@ -97,8 +97,10 @@ func (o *Observer) observeFile(ctx context.Context, ch chan Update, p string, de
 	watchErr := o.watchErr
 	watching := false
 	if o.watcher != nil {
-		stop, err := o.watcher.WatchFile(p, debounce, func() {
-			deliver(triggers, struct{}{})
+		stop, err := startWatch(ctx, o.done, filepath.Dir(p), debounce, func() (func(), error) {
+			return o.watcher.WatchFile(p, debounce, func() {
+				deliver(triggers, struct{}{})
+			})
 		})
 		if err != nil {
 			watchErr = err
@@ -127,6 +129,29 @@ func (o *Observer) observeFile(ctx context.Context, ch chan Update, p string, de
 			return
 		case <-o.done:
 			return
+		}
+	}
+}
+
+// watchAttempts limits the attempts to start a watch, see startWatch.
+const watchAttempts = 5
+
+// startWatch starts a watch of the directory, trying again while it exists. With kqueue (macOS),
+// starting a watch lists the directory, and fails if an entry is removed meanwhile.
+func startWatch(ctx context.Context, done <-chan struct{}, dir string, delay time.Duration, start func() (stop func(), err error)) (stop func(), err error) {
+	for attempt := 1; ; attempt++ {
+		if stop, err = start(); err == nil || attempt == watchAttempts {
+			return stop, err
+		}
+		if _, statErr := os.Stat(dir); statErr != nil {
+			return nil, err
+		}
+		select {
+		case <-time.After(max(delay, 10*time.Millisecond)):
+		case <-ctx.Done():
+			return nil, err
+		case <-done:
+			return nil, err
 		}
 	}
 }

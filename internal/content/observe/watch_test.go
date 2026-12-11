@@ -361,6 +361,57 @@ func newObserver(t *testing.T) *Observer {
 	return o
 }
 
+func TestStartWatch(t *testing.T) {
+	failing := func(failures int) (start func() (func(), error), calls *int) {
+		calls = new(int)
+		return func() (func(), error) {
+			if *calls++; *calls <= failures {
+				return nil, os.ErrNotExist
+			}
+			return func() {}, nil
+		}, calls
+	}
+
+	t.Run("retried while the directory exists", func(t *testing.T) {
+		start, calls := failing(2)
+		if _, err := startWatch(t.Context(), nil, t.TempDir(), 0, start); err != nil {
+			t.Fatal(err)
+		}
+		if *calls != 3 {
+			t.Errorf("started %d times, want 3", *calls)
+		}
+	})
+	t.Run("limited", func(t *testing.T) {
+		start, calls := failing(watchAttempts)
+		if _, err := startWatch(t.Context(), nil, t.TempDir(), 0, start); err == nil {
+			t.Error("no error")
+		}
+		if *calls != watchAttempts {
+			t.Errorf("started %d times, want %d", *calls, watchAttempts)
+		}
+	})
+	t.Run("missing directory", func(t *testing.T) {
+		start, calls := failing(1)
+		if _, err := startWatch(t.Context(), nil, filepath.Join(t.TempDir(), "missing"), 0, start); err == nil {
+			t.Error("no error")
+		}
+		if *calls != 1 {
+			t.Errorf("started %d times, want once", *calls)
+		}
+	})
+	t.Run("cancelled", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		start, calls := failing(1)
+		if _, err := startWatch(ctx, nil, t.TempDir(), time.Hour, start); err == nil {
+			t.Error("no error")
+		}
+		if *calls != 1 {
+			t.Errorf("started %d times, want once", *calls)
+		}
+	})
+}
+
 func receive(t *testing.T, ch <-chan Update) Update {
 	t.Helper()
 	select {
