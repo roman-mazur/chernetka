@@ -14,6 +14,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"rmazur.io/chernetka/internal/content"
 	"rmazur.io/chernetka/internal/content/code"
+	"rmazur.io/chernetka/internal/content/observe"
 	"rmazur.io/chernetka/internal/editor/styles"
 	"rmazur.io/chernetka/internal/vt/escape"
 )
@@ -437,7 +438,7 @@ func TestBuffer_HoldsTextFile(t *testing.T) {
 		{name: "empty file", buf: &Buffer{Path: "test.txt", Content: content.Empty()}, want: true},
 		{name: "scratch", buf: NewScratchBuffer(), want: false},
 		{name: "no path", buf: &Buffer{Content: &content.FullText{content.TextLine("test")}}, want: false},
-		{name: "folder", buf: &Buffer{Path: ".", Content: content.LoadFolder(".", nil)}, want: false},
+		{name: "folder", buf: &Buffer{Path: ".", Content: observe.LoadFolder(".", nil)}, want: false},
 		{name: "error", buf: &Buffer{Path: "test.txt", Content: &content.ErrorContent{Error: fmt.Errorf("test")}}, want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -1,16 +1,16 @@
 package editor
 
 import (
+	"bytes"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"rmazur.io/chernetka/internal/content"
+	"rmazur.io/chernetka/internal/content/observe"
 )
 
 func TestEditor_WatchFile(t *testing.T) {
@@ -76,20 +76,106 @@ func TestEditor_WatchFile_OwnSave(t *testing.T) {
 	}))
 }
 
+// A removed file keeps its text in the buffer, and is reloaded once it's created again.
+func TestEditor_WatchFile_Removed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.txt")
+	writeFile(t, path, "first")
+
+	h := NewTestHarness(t)
+	h.Run(t)
+	h.Post(t, &OpenFile{Path: path})
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, "second")
+	waitForText(t, h, "second")
+}
+
+func TestEditor_HandleFileUpdate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.txt")
+	writeFile(t, path, "first")
+	e := &Editor{cmdChannel: make(chan Command, 16)}
+	if err := e.OpenReader(path, strings.NewReader("first")); err != nil {
+		t.Fatal(err)
+	}
+	buf := e.Top()
+
+	e.handleFileUpdate(buf, observe.Update{Error: os.ErrNotExist})
+	if got := buf.Text(); got != "first" {
+		t.Errorf("an error changed the text to %q", got)
+	}
+
+	e.handleFileUpdate(buf, observe.Update{Doc: loadText(t, []byte("second"))})
+	if got := buf.Text(); got != "second" {
+		t.Errorf("got %q after the update", got)
+	}
+
+	for !e.pop() {
+	}
+	e.handleFileUpdate(buf, observe.Update{Doc: loadText(t, []byte("third"))})
+	if got := buf.Text(); got != "second" {
+		t.Errorf("the closed buffer is reloaded: %q", got)
+	}
+}
+
+func TestEditor_StopWatching(t *testing.T) {
+	var e Editor
+	o := e.fsObserver()
+	if o == nil {
+		t.Fatal("no observer")
+	}
+	e.stopWatching()
+	// A closed observer returns a closed channel.
+	if u, open := <-o.File(t.Context(), filepath.Join(t.TempDir(), "a.txt"), fileChangeDelay); open {
+		t.Errorf("got %+v, the observer is not closed", u)
+	}
+	e.stopWatching() // No-op.
+}
+
+// A file that does not exist yet is started as a new file, and reloaded once it's created.
+func TestEditor_OpenFile_CreatedOutside(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.txt")
+
+	h := NewTestHarness(t)
+	h.Run(t)
+	h.Post(t, &OpenFile{Path: path})
+	h.Post(t, CommandFunc(func(e *Editor) {
+		if buf := e.Top(); buf.mode != ModeInsert || buf.Text() != "" {
+			t.Errorf("new file in %v with %q", buf.mode, buf.Text())
+		}
+	}))
+	writeFile(t, path, "created")
+	waitForText(t, h, "created")
+}
+
+// A file that cannot be read is shown as an error, and it's not watched.
+func TestEditor_OpenFile_Error(t *testing.T) {
+	var e Editor
+	defer e.stopWatching()
+	(&OpenFile{Path: t.TempDir()}).DoOnEditor(&e)
+	buf := e.Top()
+	if _, isErr := buf.Content.(*content.ErrorContent); !isErr {
+		t.Errorf("content %T, want an error", buf.Content)
+	}
+	if buf.unwatch != nil {
+		t.Error("the buffer with an error is watched")
+	}
+}
+
 func TestEditor_ReloadShorter(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a.txt")
 	writeFile(t, path, strings.Repeat("line\n", 100))
 
 	var e Editor
 	(&OpenFile{Path: path}).DoOnEditor(&e)
-	defer func() { _ = e.watcher.Close() }()
+	defer e.stopWatching()
 	buf := e.Top()
 	buf.h = 10
 	buf.updateCursor(content.Position{Line: 99, Col: 4})
 	buf.offset = 95
 	buf.noKeyboard = true // Scrolled by the mouse.
 
-	e.reloadBuffer(buf, []byte("a\nb"))
+	e.reloadBuffer(buf, loadText(t, []byte("a\nb")))
 	MoveEnd.DoOnBuffer(buf, e.rPrefs)
 	if buf.c() != (content.Position{Line: 1, Col: 1}) {
 		t.Errorf("cursor is %v after the reload", buf.c())
@@ -126,21 +212,21 @@ func TestEditor_ReloadBuffer(t *testing.T) {
 	t.Run("file not changed", func(t *testing.T) {
 		e, buf, _ := open(t, "first")
 		buf.Mutate().Update(0, content.TextLine("typed"))
-		e.reloadBuffer(buf, []byte("first"))
+		e.reloadBuffer(buf, loadText(t, []byte("first")))
 		check(t, buf, "typed", true)
 	})
 
 	t.Run("file changed", func(t *testing.T) {
 		e, buf, _ := open(t, "first")
 		buf.Mutate().Update(0, content.TextLine("typed"))
-		e.reloadBuffer(buf, []byte("reloaded\nfile"))
+		e.reloadBuffer(buf, loadText(t, []byte("reloaded\nfile")))
 		check(t, buf, "reloaded\nfile", false)
 	})
 
 	t.Run("edit after reload", func(t *testing.T) {
 		e, buf, _ := open(t, "first")
 		buf.Mutate().Update(0, content.TextLine("typed"))
-		e.reloadBuffer(buf, []byte("reloaded\nfile"))
+		e.reloadBuffer(buf, loadText(t, []byte("reloaded\nfile")))
 		buf.Mutate().Update(0, content.TextLine("edited"))
 		check(t, buf, "edited\nfile", true)
 	})
@@ -148,7 +234,7 @@ func TestEditor_ReloadBuffer(t *testing.T) {
 	t.Run("undo after reload", func(t *testing.T) {
 		e, buf, _ := open(t, "first")
 		buf.Mutate().Update(0, content.TextLine("typed"))
-		e.reloadBuffer(buf, []byte("reloaded"))
+		e.reloadBuffer(buf, loadText(t, []byte("reloaded")))
 		sendChunks(t, e, "\x1a") // The changes before the reload are not undone.
 		check(t, buf, "reloaded", false)
 
@@ -168,7 +254,7 @@ func TestEditor_ReloadBuffer(t *testing.T) {
 		}
 		// Typed before the watcher reports the save.
 		buf.Mutate().Update(0, content.TextLine("typed"))
-		e.reloadBuffer(buf, saved)
+		e.reloadBuffer(buf, loadText(t, saved))
 		check(t, buf, "typed\ntwo", true)
 	})
 
@@ -177,9 +263,27 @@ func TestEditor_ReloadBuffer(t *testing.T) {
 		buf.Mutate().Update(0, content.TextLine("copied"))
 		(&Save{DstPath: path + ".copy"}).DoOnBuffer(buf, e.rPrefs)
 		// The file itself is changed outside the editor to the text of the copy.
-		e.reloadBuffer(buf, []byte("copied"))
+		e.reloadBuffer(buf, loadText(t, []byte("copied")))
 		check(t, buf, "copied", false)
 	})
+}
+
+// fingerprinted is the text read from a file, as observe.File delivers it.
+type fingerprinted struct {
+	*content.FullText
+	fp string
+}
+
+func (f fingerprinted) OriginFingerprint() string { return f.fp }
+
+// loadText returns the text read from the file data, as observe.File delivers it.
+func loadText(t *testing.T, data []byte) content.Fingerprint {
+	t.Helper()
+	ft, fp, err := content.LoadFullText(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fingerprinted{FullText: &ft, fp: fp}
 }
 
 // textOf returns the document text as it's saved to a file.
@@ -268,27 +372,6 @@ func TestEditor_WatchLargeTree(t *testing.T) {
 		t.Errorf("the listing is not reloaded:\n%s", text)
 	})
 
-	watched := func(e *Editor) []string {
-		return slices.Sorted(maps.Keys(e.bufs[0].dirWatch.stops))
-	}
-	t.Run("watched directories", func(t *testing.T) {
-		h.Post(t, CommandFunc(func(e *Editor) {
-			if got, want := watched(e), []string{".", "dir0", "dir0/dir0", "dir0/dir0/dir0"}; !slices.Equal(got, want) {
-				t.Errorf("watching %q, want %q", got, want)
-			}
-		}))
-	})
-
-	t.Run("collapse", func(t *testing.T) {
-		h.Post(t, CommandFunc(func(e *Editor) {
-			e.Top().updateCursor(content.Position{Line: 1}) // dir0/dir0
-			e.maybeEngage(e.Top())
-			if got, want := watched(e), []string{".", "dir0"}; !slices.Equal(got, want) {
-				t.Errorf("watching %q, want %q", got, want)
-			}
-		}))
-	})
-
 	t.Run("open a file", func(t *testing.T) {
 		path := filepath.Join(dir, "dir7", "dir7", "dir7", "file3.txt")
 		h.Post(t, &OpenFile{Path: path})
@@ -344,58 +427,5 @@ func TestEditor_WatchStopsOnClose(t *testing.T) {
 	if stopped != 2 {
 		t.Errorf("stopped %d watches, want 2", stopped)
 	}
-	_ = e.watcher.Close()
-}
-
-func TestWatchInBackground(t *testing.T) {
-	type result struct {
-		stop func()
-		err  error
-	}
-	start := func() (chan result, func() (func(), error)) {
-		results := make(chan result)
-		return results, func() (func(), error) { r := <-results; return r.stop, r.err }
-	}
-
-	t.Run("stopped after it started", func(t *testing.T) {
-		results, startFn := start()
-		stopped := make(chan struct{})
-		stop := watchInBackground(startFn, func(err error) { t.Error(err) })
-		results <- result{stop: func() { close(stopped) }}
-		for i := 0; ; i++ { // Started on the other goroutine.
-			stop()
-			select {
-			case <-stopped:
-				return
-			case <-time.After(10 * time.Millisecond):
-				if i == 100 {
-					t.Fatal("the watch is not stopped")
-				}
-			}
-		}
-	})
-
-	t.Run("stopped while starting", func(t *testing.T) {
-		results, startFn := start()
-		stopped := make(chan struct{})
-		stop := watchInBackground(startFn, func(err error) { t.Error(err) })
-		stop()
-		results <- result{stop: func() { close(stopped) }}
-		select {
-		case <-stopped:
-		case <-time.After(time.Second):
-			t.Fatal("the watch is not stopped once started")
-		}
-	})
-
-	t.Run("failed", func(t *testing.T) {
-		results, startFn := start()
-		failed := make(chan error, 1)
-		stop := watchInBackground(startFn, func(err error) { failed <- err })
-		results <- result{err: os.ErrNotExist}
-		if err := <-failed; err != os.ErrNotExist {
-			t.Errorf("failed with %v", err)
-		}
-		stop() // No-op.
-	})
+	e.stopWatching()
 }

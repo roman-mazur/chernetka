@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"slices"
 
 	"rmazur.io/chernetka/internal/content"
+	"rmazur.io/chernetka/internal/content/observe"
 	"rmazur.io/chernetka/internal/editor/navigation"
 )
 
@@ -55,10 +57,11 @@ func (e *Editor) navigateHistory(forward bool) {
 	(&GoTo{Location: l, SkipRecording: true}).DoOnEditor(e)
 }
 
-// OpenFile opens a new file via Editor.OpenReader.
+// OpenFile opens a file, waiting for it to be read.
 // The buffer content is reloaded when the file is changed outside the editor.
 // If the file does not exist, an empty buffer is started in the insert mode: the file is created
-// when it's saved, together with its parent directories.
+// when it's saved, together with its parent directories. It's reloaded if the file is created
+// outside the editor.
 type OpenFile struct {
 	Path string
 }
@@ -69,32 +72,34 @@ func (of *OpenFile) DoOnEditor(e *Editor) {
 		return
 	}
 
-	f, err := os.Open(of.Path)
+	ctx, cancel := context.WithCancel(context.Background())
+	updates := e.fsObserver().File(ctx, of.Path, fileChangeDelay)
+	first, ok := <-updates // The file is read, the next updates follow its changes.
+	if !ok {
+		cancel()
+		return // The observer is closed: the editor is closing.
+	}
+
+	var buf *Buffer
+	err := first.Error
 	if errors.Is(err, fs.ErrNotExist) {
 		err = checkCreatable(of.Path)
 	}
-	if errors.Is(err, fs.ErrNotExist) {
-		buf := NewScratchBuffer()
+	switch {
+	case err == nil:
+		doc := first.Doc.(content.Fingerprint)
+		buf = &Buffer{Path: of.Path, Content: doc, srcFingerprint: doc.OriginFingerprint()}
+	case errors.Is(err, fs.ErrNotExist):
+		buf = NewScratchBuffer()
 		buf.Path = of.Path
 		buf.setMode(ModeInsert) // There is nothing to review yet.
-		e.push(buf)
-		return
-	}
-	if err != nil {
+	default:
+		cancel()
 		of.handleError(e, err)
 		return
 	}
-	defer func() { _ = f.Close() }()
-
-	if err := e.OpenReader(of.Path, f); err != nil {
-		of.handleError(e, err)
-		return
-	}
-	buf := e.Top()
-	if buf == nil {
-		panic("e.Top() returned nil")
-	}
-	e.watchFile(buf)
+	e.push(buf)
+	e.watchFile(buf, updates, cancel)
 }
 
 // checkCreatable is called for a path that does not exist.
@@ -177,16 +182,18 @@ func bufferToLocation(buf *Buffer) navigation.Location {
 }
 
 // OpenDir adds a new buffer to the Editor by reading the directory content.
-func (e *Editor) OpenDir(path string, open content.OpenFile) {
+func (e *Editor) OpenDir(path string, open observe.OpenFile) {
 	displayPath := path
 	absPath, err := filepath.Abs(path)
 	if err == nil {
 		displayPath = filepath.Base(absPath)
 	}
 
+	ctx, cancel := context.WithCancel(context.Background())
+	folder, changed := e.fsObserver().Dir(ctx, path, dirChangeDelay, open)
 	buf := &Buffer{
 		Path:    displayPath,
-		Content: content.LoadFolder(path, open),
+		Content: folder,
 
 		hideLineNumbers:     true,
 		hideLineActions:     true,
@@ -194,7 +201,7 @@ func (e *Editor) OpenDir(path string, open content.OpenFile) {
 	}
 	e.push(buf)
 
-	e.watchDir(buf, path, open)
+	e.watchDir(buf, folder, changed, cancel)
 }
 
 // New creates a new scratch buffer that can be later written to a file.
@@ -292,7 +299,7 @@ func (e *Editor) saveTop() {
 	if buf == nil || !buf.dirty || buf.Path == "" {
 		return
 	}
-	if _, isDir := buf.Content.(*content.FsContent); isDir {
+	if _, isDir := buf.Content.(*observe.FsContent); isDir {
 		return // Its path is only a display name.
 	}
 	e.execBufferCmd(&Save{buf.Path}) // Formatting may change it.

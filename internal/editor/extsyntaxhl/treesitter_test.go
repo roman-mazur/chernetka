@@ -1045,7 +1045,7 @@ func TestNoHighlightForDirectoryListing(t *testing.T) {
 	}
 }
 
-// noopOpener satisfies content.OpenFile for a test that never opens anything.
+// noopOpener satisfies observe.OpenFile for a test that never opens anything.
 type noopOpener struct{}
 
 func (noopOpener) OpenFile(string) {}

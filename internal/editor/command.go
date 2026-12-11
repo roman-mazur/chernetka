@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"rmazur.io/chernetka/internal/content"
+	"rmazur.io/chernetka/internal/content/observe"
 	"rmazur.io/chernetka/internal/content/symbol"
 	"rmazur.io/chernetka/internal/editor/input"
 )
@@ -159,7 +159,7 @@ func filePathFromSlash(e *Editor, p string) string {
 // It's empty for the project root and for a buffer without a file.
 func selectedDirPrefix(e *Editor, buf *Buffer) string {
 	dir := e.root()
-	if fc, isDir := buf.Content.(*content.FsContent); isDir {
+	if fc, isDir := buf.Content.(*observe.FsContent); isDir {
 		// The tree paths are relative to its root, not to the working directory.
 		dir = filepath.Join(fc.RootPath(), filepath.FromSlash(fc.DirAt(buf.c().Line)))
 	} else if buf.Path != "" {

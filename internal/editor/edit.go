@@ -11,11 +11,11 @@ import (
 
 	"rmazur.io/chernetka/internal/content"
 	"rmazur.io/chernetka/internal/content/change"
+	"rmazur.io/chernetka/internal/content/observe"
 	"rmazur.io/chernetka/internal/debugflags"
 	"rmazur.io/chernetka/internal/editor/navigation"
 	"rmazur.io/chernetka/internal/logger"
 	"rmazur.io/chernetka/internal/vt"
-	"rmazur.io/watch/dirwatch"
 )
 
 // Mode represents the editor mode (review vs insert).
@@ -76,7 +76,7 @@ type Editor struct {
 
 	x []Extension // extensions
 
-	watcher *dirwatch.Watcher // watches the files of the buffers, started on the first use
+	observer *observe.Observer // watches the files and directories of the buffers, started on the first use
 
 	// For test harness.
 	inputSent         atomic.Int64 // bytes of the terminal input sent to the loop

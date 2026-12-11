@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"rmazur.io/chernetka/internal/content"
+	"rmazur.io/chernetka/internal/content/observe"
 	"rmazur.io/chernetka/internal/editor/input"
 )
 
@@ -453,9 +454,6 @@ func (e *Editor) maybeEngage(buf *Buffer) bool {
 func (e *Editor) engage(buf *Buffer, action content.LineAction) {
 	e.saveTop()
 	action.Engage()
-	if buf.dirWatch != nil {
-		buf.dirWatch.sync() // A directory might be expanded or collapsed.
-	}
 }
 
 // showDiff saves the changes in buf and passes its file to the ShowDiff hook.
@@ -464,7 +462,7 @@ func (e *Editor) showDiff(buf *Buffer) {
 	if e.ShowDiff == nil || buf.Path == "" {
 		return
 	}
-	if _, isDir := buf.Content.(*content.FsContent); isDir {
+	if _, isDir := buf.Content.(*observe.FsContent); isDir {
 		return // Its path is only a display name.
 	}
 	e.saveTop() // The diff is taken from the saved file.
