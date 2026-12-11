@@ -125,7 +125,7 @@ func TestReloadFile_KeepsLatest(t *testing.T) {
 	ch := make(chan Update, 1)
 	for _, text := range []string{"first", "second"} {
 		writeFile(t, p, text)
-		reloadFile(ch, p, "")
+		reloadFile(ch, p, readResult{})
 	}
 	if got := textOf(receive(t, ch).Doc); got != "second" {
 		t.Errorf("got %q", got)
@@ -137,35 +137,60 @@ func TestReloadFile_KeepsLatest(t *testing.T) {
 
 func TestReloadFile_Unchanged(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "test.txt")
-	writeFile(t, p, "text")
 	ch := make(chan Update, 1)
-	fp := reloadFile(ch, p, "")
-	if got := originFingerprint(t, receive(t, ch).Doc); got != fp {
-		t.Errorf("returned fingerprint %q, the document has %q", fp, got)
+	noUpdate := func(t *testing.T) {
+		t.Helper()
+		if len(ch) != 0 {
+			t.Errorf("the same result is delivered again: %+v", <-ch)
+		}
 	}
 
-	if got := reloadFile(ch, p, fp); got != fp {
-		t.Errorf("fingerprint %q, want %q", got, fp)
+	// A file that does not exist yet reports the same error every time it's read.
+	last := reloadFile(ch, p, readResult{})
+	if u := receive(t, ch); !errors.Is(u.Error, fs.ErrNotExist) {
+		t.Fatalf("got %+v, want a not exists error", u)
 	}
-	if len(ch) != 0 {
-		t.Errorf("the unchanged text is delivered again: %+v", <-ch)
+	last = reloadFile(ch, p, last)
+	noUpdate(t)
+
+	writeFile(t, p, "text")
+	last = reloadFile(ch, p, last)
+	if got := receive(t, ch); originFingerprint(t, got.Doc) != last.fp || textOf(got.Doc) != "text" {
+		t.Errorf("got %+v, want the text with the fingerprint %q", got, last.fp)
 	}
+	last = reloadFile(ch, p, last)
+	noUpdate(t)
 
 	// After an error, the same text is delivered again: the error replaced it.
 	if err := os.Remove(p); err != nil {
 		t.Fatal(err)
 	}
-	if got := reloadFile(ch, p, fp); got != "" {
-		t.Errorf("fingerprint %q after an error", got)
-	}
+	last = reloadFile(ch, p, last)
 	if u := receive(t, ch); !errors.Is(u.Error, fs.ErrNotExist) {
 		t.Errorf("got %+v, want a not exists error", u)
 	}
 	writeFile(t, p, "text")
-	reloadFile(ch, p, "")
+	reloadFile(ch, p, last)
 	if got := textOf(receive(t, ch).Doc); got != "text" {
 		t.Errorf("got %q", got)
 	}
+}
+
+// The error of a file that does not exist is delivered once, though the file is read again
+// when the watch starts.
+func TestFile_NotExistingOnce(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "test.txt")
+	ch := newObserver(t).File(t.Context(), p, testDebounce)
+	if u := receive(t, ch); !errors.Is(u.Error, fs.ErrNotExist) {
+		t.Fatalf("got %+v, want a not exists error", u)
+	}
+	select {
+	case u := <-ch:
+		t.Errorf("got another update %+v", u)
+	case <-time.After(10 * testDebounce):
+	}
+	writeFile(t, p, "created")
+	waitForText(t, ch, "created")
 }
 
 // The file is read even if it cannot be watched, and the error is delivered after the text,

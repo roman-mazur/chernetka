@@ -89,7 +89,7 @@ func (o *Observer) observeFile(ctx context.Context, ch chan Update, p string, de
 	if ctx.Err() != nil {
 		return
 	}
-	lastFp := reloadFile(ch, p, "")
+	last := reloadFile(ch, p, readResult{})
 
 	triggers := make(chan struct{}, 1)
 	triggers <- struct{}{} // Ensure a read after watch starts to not miss updates.
@@ -122,7 +122,7 @@ func (o *Observer) observeFile(ctx context.Context, ch chan Update, p string, de
 	for watching {
 		select {
 		case <-triggers:
-			lastFp = reloadFile(ch, p, lastFp)
+			last = reloadFile(ch, p, last)
 		case <-ctx.Done():
 			return
 		case <-o.done:
@@ -131,24 +131,34 @@ func (o *Observer) observeFile(ctx context.Context, ch chan Update, p string, de
 	}
 }
 
-func reloadFile(ch chan Update, p string, lastFp string) string {
+// readResult identifies the result of reading a file: the fingerprint of the text, or the error.
+type readResult struct {
+	fp  string
+	err string
+}
+
+// reloadFile reads the file and delivers the text or the error, unless it's the same as the last
+// result: an unchanged text, or the same error, like the one of a file that does not exist yet.
+func reloadFile(ch chan Update, p string, last readResult) readResult {
+	u, res := readFile(p)
+	if res != last {
+		deliver(ch, u)
+	}
+	return res
+}
+
+func readFile(p string) (Update, readResult) {
 	f, err := os.Open(p)
 	if err != nil {
-		deliver(ch, Update{Error: err})
-		return ""
+		return Update{Error: err}, readResult{err: err.Error()}
 	}
 	defer f.Close()
 
 	ft, fp, err := content.LoadFullText(f)
 	if err != nil {
-		deliver(ch, Update{Error: err})
-		return ""
+		return Update{Error: err}, readResult{err: err.Error()}
 	}
-
-	if lastFp != fp {
-		deliver(ch, Update{Doc: &file{FullText: &ft, fp: fp}})
-	}
-	return fp
+	return Update{Doc: &file{FullText: &ft, fp: fp}}, readResult{fp: fp}
 }
 
 // deliver assumes it works with a buffered channel of 1 and replaces a value already buffered.
