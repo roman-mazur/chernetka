@@ -8,10 +8,10 @@ import (
 	"strings"
 )
 
-// terminalTab asks Ghostty for its selected tab. Ghostty does not tell a process which terminal
+// ghosttyTab asks Ghostty for its selected tab. Ghostty does not tell a process which terminal
 // surface it runs in, but the tab of the focused window is the one where the user has just
 // typed the command (or where the editor has just split a pane) in all but rare cases.
-func terminalTab() string {
+func ghosttyTab() string {
 	if os.Getenv("TERM_PROGRAM") != "ghostty" {
 		return ""
 	}
