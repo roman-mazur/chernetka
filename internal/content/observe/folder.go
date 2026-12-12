@@ -2,7 +2,6 @@ package observe
 
 import (
 	"io/fs"
-	"os"
 	"path"
 	"slices"
 	"strings"
@@ -19,7 +18,7 @@ type OpenFile interface {
 func LoadFolder(dir string, open OpenFile) *FsContent {
 	fc := &FsContent{
 		rootPath: dir,
-		root:     os.DirFS(dir),
+		root:     dirFS(dir),
 		open:     open,
 	}
 	fc.insert(-1, ".")
