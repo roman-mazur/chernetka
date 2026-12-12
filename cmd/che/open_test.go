@@ -134,7 +134,7 @@ func TestEditDelegate_GoTo(t *testing.T) {
 			started = append(started, args)
 			return nil
 		}
-		if !ed.goTo(editor.Location{Path: path, Pos: pos}) {
+		if !ed.goTo(editor.Location{Path: path, Position: pos}) {
 			t.Error("not shown in the main editor")
 		}
 		if len(started) != 1 || !slices.Equal(started[0][len(started[0])-3:], []string{"-at", "2:3", path}) {

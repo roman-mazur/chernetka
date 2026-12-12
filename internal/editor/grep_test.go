@@ -88,7 +88,7 @@ func grepTestFiles(t *testing.T, files ...string) (dir string, paths []string) {
 func locations(items []ToolItem) []string {
 	var res []string
 	for _, it := range items {
-		res = append(res, fmt.Sprintf("%s:%d:%d: %s", filepath.Base(it.Path), it.Pos.Line+1, it.Pos.Col, it.Text))
+		res = append(res, fmt.Sprintf("%s:%d:%d: %s", filepath.Base(it.Path), it.Position.Line+1, it.Position.Col, it.Text))
 	}
 	return res
 }

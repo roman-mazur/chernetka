@@ -1861,7 +1861,7 @@ func TestRealGoplsListsReferencesAndCallers(t *testing.T) {
 	}
 	texts := func(tl *editor.ToolList) (res []string) {
 		for _, it := range tl.Items {
-			res = append(res, fmt.Sprintf("%s:%d:%d: %s", filepath.Base(it.Path), it.Pos.Line, it.Pos.Col, it.Text))
+			res = append(res, fmt.Sprintf("%s:%d:%d: %s", filepath.Base(it.Path), it.Position.Line, it.Position.Col, it.Text))
 		}
 		return res
 	}

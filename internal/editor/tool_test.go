@@ -31,8 +31,8 @@ func toolTestEditor(t *testing.T) (e *Editor, a, b string) {
 	})
 	e.showTool(&ToolList{Title: "results", Items: []ToolItem{
 		{Text: "group"},
-		{Location: Location{Path: b, Pos: content.Position{Line: 1}}, Text: "b2"},
-		{Location: Location{Path: b, Pos: content.Position{Line: 3, Col: 1}}, Text: "b4"},
+		{Location: Location{Path: b, Position: content.Position{Line: 1}}, Text: "b2"},
+		{Location: Location{Path: b, Position: content.Position{Line: 3, Col: 1}}, Text: "b4"},
 	}})
 	return e, a, b
 }
@@ -181,7 +181,7 @@ func TestEditor_ToolGoToElsewhere(t *testing.T) {
 			return true
 		}
 		e.handleInput([]byte("\rj\r"))
-		want := []Location{{Path: b, Pos: content.Position{Line: 1}}, {Path: b, Pos: content.Position{Line: 3, Col: 1}}}
+		want := []Location{{Path: b, Position: content.Position{Line: 1}}, {Path: b, Position: content.Position{Line: 3, Col: 1}}}
 		if !slices.Equal(shown, want) {
 			t.Errorf("shown %v, want %v", shown, want)
 		}

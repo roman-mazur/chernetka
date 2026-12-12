@@ -14,7 +14,6 @@ import (
 	"go.lsp.dev/uri"
 	"rmazur.io/chernetka/internal/content"
 	"rmazur.io/chernetka/internal/editor"
-	"rmazur.io/chernetka/internal/editor/navigation"
 )
 
 // queryReq asks the server about the symbol at a position.
@@ -90,7 +89,7 @@ func (srv *server) goToDefinition(ctx context.Context, client lspClient, req syn
 	if err != nil {
 		return err
 	}
-	req.editor.Send(&editor.GoTo{Location: navigation.Location{Path: loc.Path, Position: loc.Pos}})
+	req.editor.Send(&editor.GoTo{Location: loc})
 	return nil
 }
 
@@ -189,9 +188,9 @@ func (sl *sourceLines) location(u uri.URI, p protocol.Position) (editor.Location
 	if err != nil {
 		return editor.Location{}, err
 	}
-	loc := editor.Location{Path: u.Filename(), Pos: content.Position{Line: int(p.Line)}}
-	if loc.Pos.Line < len(lines) {
-		loc.Pos.Col = byteOffset(lines[p.Line], p.Character)
+	loc := editor.Location{Path: u.Filename(), Position: content.Position{Line: int(p.Line)}}
+	if loc.Position.Line < len(lines) {
+		loc.Position.Col = byteOffset(lines[p.Line], p.Character)
 	}
 	return loc, nil
 }
@@ -201,11 +200,11 @@ func (sl *sourceLines) location(u uri.URI, p protocol.Position) (editor.Location
 func (sl *sourceLines) item(u uri.URI, p protocol.Position, prefix string) editor.ToolItem {
 	loc, err := sl.location(u, p)
 	if err != nil {
-		loc = editor.Location{Path: u.Filename(), Pos: content.Position{Line: int(p.Line)}}
+		loc = editor.Location{Path: u.Filename(), Position: content.Position{Line: int(p.Line)}}
 	}
 	var line string
-	if lines := sl.files[u]; loc.Pos.Line < len(lines) {
-		line = strings.TrimFunc(lines[loc.Pos.Line], unicode.IsSpace)
+	if lines := sl.files[u]; loc.Position.Line < len(lines) {
+		line = strings.TrimFunc(lines[loc.Position.Line], unicode.IsSpace)
 	}
 	return editor.ToolItem{Location: loc, Text: prefix + line}
 }
@@ -222,8 +221,8 @@ func (sl *sourceLines) sort(items []editor.ToolItem) {
 		}
 		return cmp.Or(
 			strings.Compare(a.Path, b.Path),
-			cmp.Compare(a.Pos.Line, b.Pos.Line),
-			cmp.Compare(a.Pos.Col, b.Pos.Col),
+			cmp.Compare(a.Position.Line, b.Position.Line),
+			cmp.Compare(a.Position.Col, b.Position.Col),
 		)
 	})
 }

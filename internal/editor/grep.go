@@ -123,7 +123,7 @@ func (s *grepSearch) read(path string, r io.Reader, limit int) ([]ToolItem, erro
 			continue
 		}
 		items = append(items, ToolItem{
-			Location: Location{Path: path, Pos: content.Position{Line: ln, Col: m[0]}},
+			Location: Location{Path: path, Position: content.Position{Line: ln, Col: m[0]}},
 			Text:     grepLineText(line, m[0]),
 		})
 	}

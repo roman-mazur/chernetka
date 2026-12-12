@@ -294,7 +294,7 @@ func (ed *editDelegate) OpenFile(path string) {
 // goTo shows the location in the main editor of the terminal tab like OpenFile,
 // reporting false if it fails: the location is shown in this editor then.
 func (ed *editDelegate) goTo(loc editor.Location) bool {
-	return ed.openInMainEditor(ed.absPath(loc.Path), &loc.Pos)
+	return ed.openInMainEditor(ed.absPath(loc.Path), &loc.Position)
 }
 
 // absPath resolves the path in the project directory: the main editor may run in another one.

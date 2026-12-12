@@ -155,7 +155,7 @@ type GoTo struct {
 
 func (g *GoTo) DoOnEditor(e *Editor) {
 	e.renderRequested = true
-	if e.GoToPath != nil && e.GoToPath(Location{Path: g.Path, Pos: g.Position}) {
+	if e.GoToPath != nil && e.GoToPath(g.Location) {
 		return
 	}
 	curLocation := bufferToLocation(e.Top())

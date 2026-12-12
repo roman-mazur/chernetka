@@ -13,11 +13,8 @@ import (
 	"rmazur.io/chernetka/internal/vt/escape"
 )
 
-// Location points to a position in a file.
-type Location struct {
-	Path string
-	Pos  content.Position
-}
+// Location points to a position in a file, like the ones of the navigation history.
+type Location = navigation.Location
 
 // ToolItem is a line of a ToolList.
 type ToolItem struct {
@@ -121,7 +118,7 @@ func toolLocationPrefix(root string, it ToolItem) string {
 	if it.Path == "" {
 		return ""
 	}
-	return displayPath(root, it.Path) + ":" + strconv.Itoa(it.Pos.Line+1) + ": "
+	return displayPath(root, it.Path) + ":" + strconv.Itoa(it.Position.Line+1) + ": "
 }
 
 // readOnlyText is text that cannot be edited in the buffer.
@@ -205,7 +202,7 @@ func (e *Editor) goToToolItem(i int) bool {
 		return false
 	}
 	focused := e.tool.focused
-	(&GoTo{Location: navigation.Location{Path: items[i].Path, Position: items[i].Pos}}).DoOnEditor(e)
+	(&GoTo{Location: items[i].Location}).DoOnEditor(e)
 	e.tool.focused = focused
 	return true
 }

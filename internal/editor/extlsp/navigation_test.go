@@ -56,7 +56,7 @@ func postedList(t *testing.T, h *editor.TestHarness) *editor.ToolList {
 func TestIntegration_FindReferences(t *testing.T) {
 	main, other := navigationFiles(t)
 	// The UTF-16 column in other.go is converted with its text.
-	otherCall := editor.Location{Path: other, Pos: content.Position{Line: 3, Col: len("\t/* 語 */ ")}}
+	otherCall := editor.Location{Path: other, Position: content.Position{Line: 3, Col: len("\t/* 語 */ ")}}
 
 	for _, tc := range []struct {
 		name       string
@@ -71,8 +71,8 @@ func TestIntegration_FindReferences(t *testing.T) {
 				{URI: uri.File(main), Range: lspRange(2, 5)},
 			},
 			want: &editor.ToolList{Title: "references of foo (3)", Items: []editor.ToolItem{
-				{Location: editor.Location{Path: main, Pos: content.Position{Line: 2, Col: 5}}, Text: "func foo() {}"},
-				{Location: editor.Location{Path: main, Pos: content.Position{Line: 4, Col: 8}}, Text: "var x = foo()"},
+				{Location: editor.Location{Path: main, Position: content.Position{Line: 2, Col: 5}}, Text: "func foo() {}"},
+				{Location: editor.Location{Path: main, Position: content.Position{Line: 4, Col: 8}}, Text: "var x = foo()"},
 				{Location: otherCall, Text: "/* 語 */ foo()"},
 			}},
 		},
@@ -82,7 +82,7 @@ func TestIntegration_FindReferences(t *testing.T) {
 				{URI: uri.File(filepath.Join(filepath.Dir(main), "gone.go")), Range: lspRange(1, 3)},
 			},
 			want: &editor.ToolList{Title: "references of foo (1)", Items: []editor.ToolItem{
-				{Location: editor.Location{Path: filepath.Join(filepath.Dir(main), "gone.go"), Pos: content.Position{Line: 1}}},
+				{Location: editor.Location{Path: filepath.Join(filepath.Dir(main), "gone.go"), Position: content.Position{Line: 1}}},
 			}},
 		},
 		{
@@ -130,8 +130,8 @@ func TestIntegration_FindCallers(t *testing.T) {
 				},
 			},
 			want: &editor.ToolList{Title: "callers of foo (2)", Items: []editor.ToolItem{
-				{Location: editor.Location{Path: main, Pos: content.Position{Line: 4, Col: 8}}, Text: "init — var x = foo()"},
-				{Location: editor.Location{Path: other, Pos: content.Position{Line: 3, Col: len("\t/* 語 */ ")}}, Text: "bar — /* 語 */ foo()"},
+				{Location: editor.Location{Path: main, Position: content.Position{Line: 4, Col: 8}}, Text: "init — var x = foo()"},
+				{Location: editor.Location{Path: other, Position: content.Position{Line: 3, Col: len("\t/* 語 */ ")}}, Text: "bar — /* 語 */ foo()"},
 			}},
 		},
 		{

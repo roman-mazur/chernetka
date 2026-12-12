@@ -23,7 +23,7 @@ func TestEditor_RenderToolBuffer(t *testing.T) {
 	e.OpenBuffer(&Buffer{Path: "a.txt", Content: &mainLines})
 	items := make([]ToolItem, 10)
 	for i := range items {
-		items[i] = ToolItem{Location: Location{Path: "b.txt", Pos: content.Position{Line: i}}, Text: fmt.Sprintf("tool %d", i+1)}
+		items[i] = ToolItem{Location: Location{Path: "b.txt", Position: content.Position{Line: i}}, Text: fmt.Sprintf("tool %d", i+1)}
 	}
 	e.showTool(&ToolList{Title: "results", Items: items})
 

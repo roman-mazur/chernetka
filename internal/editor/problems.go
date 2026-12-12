@@ -22,7 +22,7 @@ func (e *Editor) showProblems() {
 		for _, d := range dp.Diagnostics() {
 			msg, _, _ := strings.Cut(d.Message, "\n")
 			items = append(items, ToolItem{
-				Location: Location{Path: buf.Path, Pos: content.Position{Line: d.Line, Col: d.Col}},
+				Location: Location{Path: buf.Path, Position: content.Position{Line: d.Line, Col: d.Col}},
 				Text:     severityName(d.Severity) + ": " + msg,
 			})
 		}

@@ -62,9 +62,9 @@ func TestEditor_ShowProblems(t *testing.T) {
 			t.Fatalf("list %+v, want the problems", tl)
 		}
 		want := []ToolItem{
-			{Location: Location{Path: c, Pos: content.Position{Line: 1, Col: 3}}, Text: "error: undefined: x"},
-			{Location: Location{Path: c, Pos: content.Position{Line: 2}}, Text: "warning: unreachable"},
-			{Location: Location{Path: a, Pos: content.Position{Line: 0}}, Text: "warning: unused"},
+			{Location: Location{Path: c, Position: content.Position{Line: 1, Col: 3}}, Text: "error: undefined: x"},
+			{Location: Location{Path: c, Position: content.Position{Line: 2}}, Text: "warning: unreachable"},
+			{Location: Location{Path: a, Position: content.Position{Line: 0}}, Text: "warning: unused"},
 		}
 		if !reflect.DeepEqual(tl.Items, want) {
 			t.Errorf("items %+v, want %+v", tl.Items, want)
