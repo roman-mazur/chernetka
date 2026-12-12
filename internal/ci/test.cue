@@ -49,7 +49,7 @@ workflows: test: githubactions.#Workflow & {
 				{
 					name: "Upload the coverage"
 					if:   "!cancelled()"
-					uses: "actions/upload-artifact@v4"
+					uses: "actions/upload-artifact@v7"
 					with: {
 						name:                "coverage-\(runType)"
 						path:                "coverage.out\ncoverage.html"

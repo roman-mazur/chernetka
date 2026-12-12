@@ -66,7 +66,7 @@ workflows: fuzz: githubactions.#Workflow & {
 			{
 				name: "Upload the log"
 				if:   "always()"
-				uses: "actions/upload-artifact@v4"
+				uses: "actions/upload-artifact@v7"
 				with: {
 					name: "fuzz-log"
 					path: "fuzz.log"
@@ -76,7 +76,7 @@ workflows: fuzz: githubactions.#Workflow & {
 			{
 				name: "Save the corpus"
 				if:   "always() && steps.fuzz.outcome != 'skipped'"
-				uses: "actions/upload-artifact@v4"
+				uses: "actions/upload-artifact@v7"
 				with: {
 					name:                "fuzz-corpus"
 					path:                "${{ env.FUZZCACHE }}"
