@@ -278,6 +278,12 @@ func TestFile_NoDuplicateInitialUpdate(t *testing.T) {
 	}
 }
 
+func TestFile_Directory(t *testing.T) {
+	if u := receive(t, newObserver(t).File(t.Context(), t.TempDir(), testDebounce)); !errors.Is(u.Error, ErrNotRegular) {
+		t.Errorf("got %+v, want ErrNotRegular", u)
+	}
+}
+
 func TestFile_RelativePath(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

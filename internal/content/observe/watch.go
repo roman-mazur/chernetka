@@ -3,6 +3,8 @@ package observe
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -192,7 +194,7 @@ func reloadFile(ch chan Update, p string, last readResult) readResult {
 }
 
 func readFile(p string) (Update, readResult) {
-	f, err := os.Open(p)
+	f, err := openRegular(p)
 	if err != nil {
 		return Update{Error: err}, readResult{err: err.Error()}
 	}
@@ -203,6 +205,32 @@ func readFile(p string) (Update, readResult) {
 		return Update{Error: err}, readResult{err: err.Error()}
 	}
 	return Update{Doc: &file{FullText: &ft, fp: fp}}, readResult{fp: fp}
+}
+
+// ErrNotRegular is the error of a path that is not a regular file, like a named pipe or a device.
+var ErrNotRegular = errors.New("not a regular file")
+
+// openRegular opens the file, if it's a regular one. Others are not read: opening a named pipe
+// waits for a writer, and takes its data from the actual reader, and reading a device may not end.
+// The opened file is checked again, as it might have been replaced after the first check.
+func openRegular(p string) (*os.File, error) {
+	if info, err := os.Stat(p); err != nil {
+		return nil, err
+	} else if !info.Mode().IsRegular() {
+		return nil, &fs.PathError{Op: "open", Path: p, Err: ErrNotRegular}
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		_ = f.Close()
+		if err == nil {
+			err = &fs.PathError{Op: "open", Path: p, Err: ErrNotRegular}
+		}
+		return nil, err
+	}
+	return f, nil
 }
 
 // deliver assumes it works with a buffered channel of 1 and replaces a value already buffered.
