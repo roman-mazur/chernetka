@@ -1,6 +1,6 @@
-//go:build !darwin && !linux
+//go:build !darwin
 
 package tabscope
 
-// terminalTab does not know how to talk to the terminal on this platform.
-func terminalTab() string { return "" }
+// ghosttyTab does not know how to talk to Ghostty on this platform.
+func ghosttyTab() string { return "" }
