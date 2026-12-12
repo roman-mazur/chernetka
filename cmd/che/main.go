@@ -25,6 +25,7 @@ import (
 	"rmazur.io/chernetka/internal/logger"
 	"rmazur.io/chernetka/internal/remotectl"
 	"rmazur.io/chernetka/internal/vt"
+	"rmazur.io/chernetka/internal/vt/pane"
 	"rmazur.io/chernetka/internal/vt/tabscope"
 )
 
@@ -57,7 +58,7 @@ func main() {
 		edit:   &edit,
 		logf:   logf,
 		viewer: viewer,
-		differ: newPaneRunner(gitDiffPurpose, "right", logf),
+		differ: newPaneRunner(gitDiffPurpose, pane.Right, logf),
 		replaceWithViewer: func(path string) error {
 			return replaceWithImageViewer(path, func() { _ = term.Close() })
 		},
@@ -74,7 +75,7 @@ func main() {
 	edit.Extend(&extd2.Integration{Viewer: viewer})
 	edit.Extend(new(extmd.Integration))
 	edit.Extend(new(extcomment.Integration))
-	edit.Extend(&extgo.Integration{Runner: newPaneRunner(goRunPurpose, "down", logf)})
+	edit.Extend(&extgo.Integration{Runner: newPaneRunner(goRunPurpose, pane.Down, logf)})
 
 	if flag.NArg() < 1 {
 		stat, err := os.Stdin.Stat()
@@ -228,12 +229,6 @@ func gitDiffCommand(path string) remotectl.CommandData {
 	}
 }
 
-// shellQuote quotes s as a single word for a POSIX shell: nothing is expanded inside
-// the single quotes, and a single quote is closed, escaped, and reopened.
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
 func (ed *editDelegate) ExecuteCommand(cmd remotectl.CommandData) {
 	var editorCommand editor.Command
 
@@ -263,7 +258,7 @@ func (ed *editDelegate) OpenFile(path string) {
 	}
 	if errors.Is(err, os.ErrNotExist) {
 		ed.logf("starting main editor")
-		err := openMainEditor(ed.root, path)
+		err := openMainEditor([]string{"-root", ed.root, path})
 		if err != nil {
 			ed.logf("error with main editor: %s", err)
 			ed.openFile(path)
