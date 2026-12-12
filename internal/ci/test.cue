@@ -1,3 +1,5 @@
+@extern(embed)
+
 package ci
 
 import (
@@ -28,6 +30,8 @@ workflows: test: githubactions.#Workflow & {
 		]])
 	}
 
+	// The coverage is reported on every OS: some code is built for one of them only.
+	// It's reported when the tests fail too, the profile is written anyway.
 	for _, runType in ["ubuntu-latest", "windows-latest"] {
 		jobs: "test-\(runType)": {
 			"runs-on": runType
@@ -35,7 +39,22 @@ workflows: test: githubactions.#Workflow & {
 				{
 					name: "Run tests"
 					env: CHEMONKEY: "1"
-					run: "go test ./..."
+					run: "go test -coverprofile=coverage.out ./..."
+				},
+				{
+					name: "Report the coverage"
+					if:   "!cancelled()"
+					run:  _ @embed(file=coverage/report.sh, type=text)
+				},
+				{
+					name: "Upload the coverage"
+					if:   "!cancelled()"
+					uses: "actions/upload-artifact@v4"
+					with: {
+						name:                "coverage-\(runType)"
+						path:                "coverage.out\ncoverage.html"
+						"if-no-files-found": "ignore"
+					}
 				},
 			]])
 		}
