@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -98,9 +99,7 @@ func (o *Observer) observeFile(ctx context.Context, ch chan Update, p string, de
 	watching := false
 	if o.watcher != nil {
 		stop, err := startWatch(ctx, o.done, filepath.Dir(p), debounce, func() (func(), error) {
-			return o.watcher.WatchFile(p, debounce, func() {
-				deliver(triggers, struct{}{})
-			})
+			return o.watchFile(p, debounce, func() { deliver(triggers, struct{}{}) })
 		})
 		if err != nil {
 			watchErr = err
@@ -131,6 +130,26 @@ func (o *Observer) observeFile(ctx context.Context, ch chan Update, p string, de
 			return
 		}
 	}
+}
+
+// watchFile calls changed after the file is written, created, removed, or renamed. The watcher
+// reports the writes and the creation of a file, and the changes of a directory listing,
+// so the removal is noticed by watching the listing of its directory.
+func (o *Observer) watchFile(p string, debounce time.Duration, changed func()) (stop func(), err error) {
+	stopFile, err := o.watcher.WatchFile(p, debounce, changed)
+	if err != nil {
+		return nil, err
+	}
+	stopDir, err := o.watcher.WatchDir(filepath.Dir(p), debounce, func(paths []string) {
+		if slices.Contains(paths, p) {
+			changed()
+		}
+	})
+	if err != nil {
+		stopFile()
+		return nil, err
+	}
+	return func() { stopFile(); stopDir() }, nil
 }
 
 // watchAttempts limits the attempts to start a watch, see startWatch.

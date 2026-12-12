@@ -67,6 +67,22 @@ func TestFile(t *testing.T) {
 			t.Error("the edit changed the origin fingerprint")
 		}
 	})
+	t.Run("remove", func(t *testing.T) {
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+		waitForNotExist(t, updates)
+	})
+	t.Run("create again", func(t *testing.T) {
+		writeFile(t, p, "fifth")
+		waitForText(t, updates, "fifth")
+	})
+	t.Run("rename away", func(t *testing.T) {
+		if err := os.Rename(p, p+".bak"); err != nil {
+			t.Fatal(err)
+		}
+		waitForNotExist(t, updates)
+	})
 	t.Run("cancel", func(t *testing.T) {
 		cancel()
 		waitForClose(t, updates)
@@ -442,6 +458,26 @@ func waitForText(t *testing.T, ch <-chan Update, want string) content.Document {
 			}
 		case <-timeout:
 			t.Fatalf("%q is not received, the last update is %+v", want, last)
+		}
+	}
+}
+
+// waitForNotExist skips the other updates: a file may be read before it's removed.
+func waitForNotExist(t *testing.T, ch <-chan Update) {
+	t.Helper()
+	var last Update
+	timeout := time.After(testTimeout)
+	for {
+		select {
+		case u, open := <-ch:
+			if !open {
+				t.Fatalf("the channel is closed, want a not exists error, the last update is %+v", last)
+			}
+			if last = u; errors.Is(u.Error, fs.ErrNotExist) {
+				return
+			}
+		case <-timeout:
+			t.Fatalf("no not exists error, the last update is %+v", last)
 		}
 	}
 }
