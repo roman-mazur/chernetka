@@ -20,18 +20,19 @@
 - [x] Grapheme clusters handling (one symbol with multiple code points)
 - [x] Unify how external commands are run (consider a helper process that receives commands to execute): d2, go run, git diff
 - [x] Create new file (with parent dirs)
+- [x] project search (render with the tool buffer)
+- [x] project search inter-process (dir + main editor)
+- [x] find references (render with the tool buffer), call hierarchy, diagnostics using the tool buffer
+- [x] git diff coloring the line number (greenish for insert, blueish for change, greying for whitespace change, red underline for deletion)
+- [x] Allow selecting the path in the status bar to copy
+- [x] code structure selection
+- [x] SQL syntax highlight
+- [x] Windows support for spawning the main editor in a new pane, and Linux support outside tmux
 
-- project search (render with the tool buffer)
-- project search inter-process (dir + main editor)
-- find references (render with the tool buffer), call hierarchy, diagnostics using the tool buffer
-- git diff coloring the line number (greenish for insert, blueish for change, greying for whitespace change, red underline for deletion)
 - present a choice on what version to keep when content is updated outside the editor
 - store and visualize local history based on change.History (to define where to persist)
 - quick open on large repos (Chromium, AOSP): lift the 20k files cap, cache the list, match faster off the UI loop
 
-- Windows support for spawning the main editor in a new pane, and Linux support outside tmux
-- Allow selecting the path in the status bar to copy
-- code structure selection
 - key bindings / commands registry
 - simplify prompts logic (too much state tracking and switching prompts)
 
@@ -43,5 +44,4 @@
 - [x] Right col after return (understand tabs)
 
 - multiple cursors
-- SQL syntax highlight
 - LLM-based code suggestions
