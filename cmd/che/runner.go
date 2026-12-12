@@ -7,6 +7,7 @@ import (
 	"rmazur.io/chernetka/internal/logger"
 	"rmazur.io/chernetka/internal/remotectl"
 	"rmazur.io/chernetka/internal/remotectl/exeproxy"
+	"rmazur.io/chernetka/internal/vt/pane"
 )
 
 // The purposes of the command proxies che launches: each one has its own pane.
@@ -23,7 +24,7 @@ type paneRunner struct {
 	paneProcess[remotectl.CommandData]
 }
 
-func newPaneRunner(purpose, direction string, logf logger.Func) *paneRunner {
+func newPaneRunner(purpose string, direction pane.Direction, logf logger.Func) *paneRunner {
 	return &paneRunner{paneProcess[remotectl.CommandData]{
 		logf: logger.Prefix(logf, "runner "+purpose+": "),
 		send: func(cmd remotectl.CommandData) error {

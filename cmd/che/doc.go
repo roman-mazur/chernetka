@@ -24,14 +24,27 @@
 // actions (the purpose "go-run"), and the git diff shown with Ctrl+D (the purpose "git-diff").
 // The editor starts it itself when needed.
 //
-// Each terminal tab has its own main editor and che-img: the directory browser opens files
-// in the main editor of its tab. In Ghostty, the tab is the one selected when che starts;
-// the panes che creates remember their tab in the CHE_TAB environment variable.
-// In tmux on Linux, a tab is the tmux window of the pane che runs in.
-// In other terminals, all the tabs share one main editor and one che-img.
+// Each terminal tab has its own main editor, command proxies, and che-img: the directory browser
+// opens files in the main editor of its tab. The panes che creates remember their tab in the
+// CHE_TAB environment variable.
 //
-// The new panes are split with Ghostty on macOS and with tmux (3.2 or newer) on Linux.
-// The panes split with tmux are closed when their process exits. Elsewhere, the directory browser
+// # Terminals
+//
+// che creates the panes for the main editor (on the right), the command proxies and che-img
+// with the first supported multiplexer or terminal it runs in:
+//
+//	tmux              split-window (3.2 or newer); the tab is the tmux window; the pane is
+//	                  closed when its process exits
+//	kitty             kitty @ launch with the splits layout; the tab is the kitty tab;
+//	                  the remote control must listen on a socket (allow_remote_control
+//	                  and listen_on in kitty.conf)
+//	WezTerm           wezterm cli split-pane; the tab is the WezTerm tab
+//	Windows Terminal  wt split-pane; the tab is the pane che started in (Windows Terminal
+//	                  cannot be asked about its tabs), so it's shared with the panes che creates
+//	Ghostty (macOS)   AppleScript; the tab is the one selected when che starts
+//
+// The programs in the new panes get the PATH of che, so they find the same tools.
+// In other terminals, all the tabs share one main editor and one che-img, the directory browser
 // opens the files itself, and che-img and the command proxies are to be started in other
 // panes by hand (che-img, che -exeproxy go-run for the Go line actions, and
 // che -exeproxy git-diff for Ctrl+D).

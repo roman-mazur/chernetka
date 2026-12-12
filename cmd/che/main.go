@@ -28,6 +28,7 @@ import (
 	"rmazur.io/chernetka/internal/logger"
 	"rmazur.io/chernetka/internal/remotectl"
 	"rmazur.io/chernetka/internal/vt"
+	"rmazur.io/chernetka/internal/vt/pane"
 	"rmazur.io/chernetka/internal/vt/tabscope"
 )
 
@@ -61,7 +62,7 @@ func main() {
 		edit:   &edit,
 		logf:   logf,
 		viewer: viewer,
-		differ: newPaneRunner(gitDiffPurpose, "right", logf),
+		differ: newPaneRunner(gitDiffPurpose, pane.Right, logf),
 		replaceWithViewer: func(path string) error {
 			return replaceWithImageViewer(path, func() { _ = term.Close() })
 		},
@@ -77,7 +78,7 @@ func main() {
 	edit.Extend(&extd2.Integration{Viewer: viewer})
 	edit.Extend(new(extmd.Integration))
 	edit.Extend(new(extcomment.Integration))
-	edit.Extend(&extgo.Integration{Runner: newPaneRunner(goRunPurpose, "down", logf)})
+	edit.Extend(&extgo.Integration{Runner: newPaneRunner(goRunPurpose, pane.Down, logf)})
 	edit.Extend(new(extgit.Integration))
 
 	if flag.NArg() < 1 {
@@ -247,12 +248,6 @@ func gitDiffCommand(path string) remotectl.CommandData {
 		WorkDir: filepath.Dir(path),
 		Args:    []string{"git", "--no-pager", "diff", "HEAD", "--", path},
 	}
-}
-
-// shellQuote quotes s as a single word for a POSIX shell: nothing is expanded inside
-// the single quotes, and a single quote is closed, escaped, and reopened.
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // ExecuteCommand runs the commands the other che processes of the terminal tab send to the
