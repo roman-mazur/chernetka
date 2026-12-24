@@ -67,6 +67,7 @@ func main() {
 	edit.ShowDiff = delegate.showDiff
 	debugEnv(logf)
 
+	edit.Extend(new(helpExt))
 	edit.Extend(new(extindent.Integration)) // Before LSP to handle tab on selection first.
 	edit.Extend(new(extlsp.Integration))
 	edit.Extend(new(extsyntaxhl.Integration))

@@ -57,6 +57,13 @@ func (e *Editor) navigateHistory(forward bool) {
 	(&GoTo{Location: l, SkipRecording: true}).DoOnEditor(e)
 }
 
+// OpenContent commands the editor to make a new Buffer with the provided content.
+type OpenContent struct {
+	Content content.Document
+}
+
+func (oc *OpenContent) DoOnEditor(e *Editor) { e.push(&Buffer{Content: oc.Content}) }
+
 // OpenFile opens a file, waiting for it to be read.
 // The buffer content is reloaded when the file is changed outside the editor.
 // If the file does not exist, an empty buffer is started in the insert mode: the file is created

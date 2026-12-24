@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strings"
 )
 
 // TextLine is a text Line implementation.
@@ -18,8 +19,26 @@ func (ti TextLine) copy() Line { return ti }
 
 const MimeTypeTextPlain = "text/plain"
 
+type textLines []Line
+
+func (tl textLines) Len() int      { return len(tl) }
+func (tl textLines) Lines() []Line { return tl }
+
+func (tl textLines) copy() Document {
+	return textLines(slices.Clone(tl))
+}
+
+// ReadOnly makes an immutable Document from the provided string.
+func ReadOnly(text string) Document {
+	var doc textLines
+	for str := range strings.SplitSeq(text, "\n") {
+		doc = append(doc, TextLine(dropRN(str)))
+	}
+	return doc
+}
+
 // FullText implements the Document exposing a text file fully loaded in the memory.
-type FullText []Line
+type FullText textLines
 
 // LoadFullText reads the input reader until the end, splitting it into lines at "\n"
 // and dropping a "\r" before it.
@@ -41,13 +60,9 @@ func LoadFullText(in io.Reader) (doc FullText, fingerprint string, err error) {
 	return
 }
 
-func (ft *FullText) Len() int      { return len(*ft) }
-func (ft *FullText) Lines() []Line { return *ft }
-
-func (ft *FullText) copy() Document {
-	res := slices.Clone(*ft)
-	return &res
-}
+func (ft *FullText) Len() int       { return textLines(*ft).Len() }
+func (ft *FullText) Lines() []Line  { return textLines(*ft).Lines() }
+func (ft *FullText) copy() Document { return textLines(*ft).copy() }
 
 func (ft *FullText) Insert(pos int, lines ...Line) {
 	*ft = slices.Insert(*ft, pos, lines...)

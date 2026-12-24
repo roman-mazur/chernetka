@@ -14,6 +14,17 @@ import (
 	"testing/iotest"
 )
 
+func TestReadOnly(t *testing.T) {
+	doc := ReadOnly("some\nlines\nof content")
+	if doc.Len() != 3 {
+		t.Fatal("bad lines count:", doc.Len())
+	}
+	_, mutable := doc.(Mutable)
+	if mutable {
+		t.Error("ReadOnly() returns a Mutable")
+	}
+}
+
 func TestLoadFullText(t *testing.T) {
 	entries, err := os.ReadDir("testdata")
 	must(t, err)
