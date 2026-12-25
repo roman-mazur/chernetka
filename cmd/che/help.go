@@ -22,7 +22,7 @@ func (*helpExt) HandleKey(loop editor.Sender, buf *editor.Buffer, k input.Key) (
 	if k != input.Rune('?') {
 		return false
 	}
-	loop.Send(&editor.OpenContent{Content: content.ReadOnly(helpContent)})
+	go loop.Send(&editor.OpenContent{Content: content.ReadOnly(helpContent)})
 	return true
 }
 
