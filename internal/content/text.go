@@ -60,9 +60,12 @@ func LoadFullText(in io.Reader) (doc FullText, fingerprint string, err error) {
 	return
 }
 
-func (ft *FullText) Len() int       { return textLines(*ft).Len() }
-func (ft *FullText) Lines() []Line  { return textLines(*ft).Lines() }
-func (ft *FullText) copy() Document { return textLines(*ft).copy() }
+func (ft *FullText) Len() int      { return textLines(*ft).Len() }
+func (ft *FullText) Lines() []Line { return textLines(*ft).Lines() }
+func (ft *FullText) copy() Document {
+	res := FullText(textLines(*ft).copy().(textLines))
+	return &res
+}
 
 func (ft *FullText) Insert(pos int, lines ...Line) {
 	*ft = slices.Insert(*ft, pos, lines...)
