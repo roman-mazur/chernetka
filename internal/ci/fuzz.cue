@@ -50,9 +50,9 @@ workflows: fuzz: githubactions.#Workflow & {
 		}
 		steps: list.Concat([#goSetup, [
 			// The interesting inputs the fuzzing generates are kept in the fuzz cache of GOCACHE.
-			// setup-go doesn't keep them: its cache is saved only when go.sum changes. They are kept
-			// as an artifact instead: the actions cache is evicted when unused for 7 days,
-			// which a weekly run, skipped when main doesn't change, would hit.
+			// setup-go doesn't keep them up to date: its cache is saved only when its key, of go.sum and
+			// the Go version, is new. They are kept as an artifact instead: the actions cache is evicted
+			// when unused for 7 days, which a weekly run, skipped when main doesn't change, would hit.
 			{
 				name: "Restore the corpus"
 				env: GH_TOKEN: "${{ github.token }}"
