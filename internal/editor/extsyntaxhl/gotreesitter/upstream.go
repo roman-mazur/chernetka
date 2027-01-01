@@ -4,4 +4,4 @@ package treesitter
 
 // Upstream is the repository and the revision the C sources under src and include
 // are copied from.
-const Upstream = "https://github.com/tree-sitter/tree-sitter@v0.27.2"
+const Upstream = "https://github.com/tree-sitter/tree-sitter@v0.27.3"

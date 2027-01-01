@@ -10,4 +10,4 @@
 // concurrent use, except for Language and Query that are immutable and never freed.
 package treesitter
 
-//go:generate go run ./fetchcore v0.27.2
+//go:generate go run ./fetchcore v0.27.3
