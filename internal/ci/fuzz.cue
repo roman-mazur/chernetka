@@ -63,13 +63,22 @@ workflows: fuzz: githubactions.#Workflow & {
 				id:   "fuzz"
 				run:  _ @embed(file=fuzz/fuzz.sh, type=text)
 			},
+			// A crash of the fuzzing process doesn't show its output: the input is re-run to show it,
+			// and to tell if it fails by itself.
 			{
-				name: "Upload the log"
+				name: "Re-run the failing input"
+				id:   "rerun"
+				if:   "steps.fuzz.outputs.found == 'true'"
+				run:  _ @embed(file=fuzz/rerun.sh, type=text)
+			},
+			{
+				name: "Upload the logs"
 				if:   "always()"
 				uses: "actions/upload-artifact@v7"
 				with: {
-					name: "fuzz-log"
-					path: "fuzz.log"
+					name:                "fuzz-log"
+					path:                "fuzz.log\nrerun.log\n"
+					"if-no-files-found": "ignore"
 				}
 			},
 			// Kept on a failure too: the inputs found before it are still interesting.
@@ -87,7 +96,10 @@ workflows: fuzz: githubactions.#Workflow & {
 			{
 				name: "Commit the failing input"
 				if:   "steps.fuzz.outputs.found == 'true'"
-				env: GH_TOKEN: "${{ github.token }}"
+				env: {
+					GH_TOKEN:   "${{ github.token }}"
+					REPRODUCED: "${{ steps.rerun.outputs.reproduced }}"
+				}
 				run: _ @embed(file=fuzz/commit-failure.sh, type=text)
 			},
 		]])
