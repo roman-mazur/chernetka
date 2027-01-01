@@ -1,6 +1,6 @@
 # Known crashes
 
-The crashes and hangs found by the monkey test (`cmd/che/monkey_test.go`) that are not fixed yet.
+The crashes and hangs found by the monkey test (`cmd/che/monkey_test.go`) or the fuzzing that are not fixed yet.
 Each folder is one known problem: `notes.md` describes it, and the `<seed>.log` files are
 the output of the failed runs, named by their `CHEMONKEY_SEED`.
 
